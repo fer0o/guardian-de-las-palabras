@@ -1,0 +1,460 @@
+export const WIDTH = 960
+export const HEIGHT = 420
+export const WORDS_PER_LEVEL = 8
+export const LEVELS = [
+  [
+    'sol', 'pan', 'pez', 'luz', 'sal', 'mar', 'oso', 'flor', 'roca', 'luna',
+    'gato', 'casa', 'ala', 'ave', 'cal', 'día', 'eco', 'feo', 'fin', 'gel',
+    'gol', 'hilo', 'león', 'miel', 'nido', 'ola', 'oro', 'paz', 'pie', 'polo',
+    'red', 'rey', 'río', 'risa', 'sapo', 'seda', 'taza', 'tela', 'toro', 'uva',
+    'vaso', 'vía', 'voz', 'bota', 'caja', 'cama', 'capa', 'cola', 'cubo', 'pelo',
+  ],
+  [
+    'nube', 'rana', 'pato', 'mesa', 'faro', 'isla', 'agua', 'hoja', 'lago', 'tren',
+    'dado', 'coco', 'niño', 'niña', 'abeja', 'árbol', 'avión', 'balón', 'banco', 'bicho',
+    'bolsa', 'botón', 'brazo', 'burro', 'calle', 'carta', 'cerro', 'cinco', 'cisne', 'clase',
+    'cofre', 'coral', 'crema', 'dulce', 'erizo', 'fruta', 'globo', 'grupo', 'guante', 'hueso',
+    'juego', 'kiwi', 'lápiz', 'leche', 'libro', 'listo', 'llave', 'mango', 'mapa', 'mono',
+    'nieve', 'oveja', 'palma', 'piano', 'playa', 'pluma', 'queso', 'ratón', 'reloj', 'rueda',
+    'silla', 'sueño', 'tigre', 'verde', 'zorro', 'barco', 'plato', 'noche', 'perro', 'piedra',
+  ],
+  [
+    'bosque', 'conejo', 'bruja', 'magia', 'fuego', 'castillo', 'tesoro', 'estrella', 'gigante', 'puente',
+    'alarma', 'amable', 'amigos', 'anillo', 'aroma', 'bailar', 'ballena', 'bandera', 'barrera', 'bastón',
+    'bocina', 'botella', 'caballo', 'cadena', 'camino', 'campana', 'canasta', 'canguro', 'caracol', 'carreta',
+    'cebolla', 'cerezo', 'ciruela', 'cohete', 'cometa', 'corona', 'cuento', 'delfín', 'dibujo', 'espada',
+    'espejo', 'espuma', 'flauta', 'flecha', 'fresa', 'galleta', 'girasol', 'goloso', 'guisante', 'helado',
+    'jardín', 'jarabe', 'jinete', 'joyero', 'laguna', 'linterna', 'lluvia', 'maleta', 'manzana', 'medalla',
+    'melón', 'moneda', 'muñeca', 'naranja', 'nevado', 'paloma', 'parque', 'patines', 'pelota', 'pepino',
+    'pestaña', 'pirata', 'plátano', 'poema', 'pradera', 'príncipe', 'regalo', 'rescate', 'semilla', 'sirena',
+    'sonrisa', 'tambor', 'teclado', 'tortuga', 'trébol', 'trompa', 'trueno', 'ventana', 'vestido', 'violeta',
+  ],
+  [
+    'aventura', 'montaña', 'arcoíris', 'dragón', 'hechizo', 'misterio', 'corazón', 'océano', 'guitarra', 'burbuja',
+    'pájaro', 'galaxia', 'acuario', 'ajedrez', 'alegría', 'almohada', 'anfitrión', 'antorcha', 'armadura', 'artista',
+    'batería', 'bicicleta', 'bombero', 'brillante', 'cabello', 'calabaza', 'calcetín', 'camaleón', 'caminata', 'canción',
+    'capitán', 'cascada', 'cereales', 'cocinero', 'colorido', 'columpio', 'comienza', 'concierto', 'corredor', 'criatura',
+    'diamante', 'disfraz', 'diversión', 'elefante', 'escalera', 'escenario', 'escuela', 'esqueleto', 'estación', 'fábrica',
+    'festival', 'folleto', 'fortaleza', 'frontera', 'guerrero', 'hormiga', 'huracán', 'insecto', 'invierno', 'jirafa',
+    'juglar', 'laberinto', 'lámpara', 'langosta', 'leopardo', 'luciérnaga', 'maestro', 'medicina', 'mensaje', 'molino',
+    'molinillo', 'murciélago', 'navegante', 'necesario', 'orquesta', 'palacio', 'partido', 'pastelero', 'piedrita', 'planeta',
+    'princesa', 'quiosco', 'recuerdo', 'refugio', 'relámpago', 'rinoceronte', 'salvavidas', 'secreto', 'serpiente', 'soldado',
+    'sombrero', 'sorpresa', 'terrario', 'tobogán', 'tormenta', 'tranvía', 'travesía', 'tulipán', 'unicornio', 'volcán',
+  ],
+  [
+    'dinosaurio', 'chocolate', 'mariposa', 'biblioteca', 'explorador', 'primavera', 'brújula', 'fantasía', 'universo', 'pelícano',
+    'amistad', 'astronauta', 'acantilado', 'adivinanza', 'aeropuerto', 'almanaque', 'alpinista', 'ambulancia', 'aniversario', 'aprendizaje',
+    'arqueólogo', 'aventurero', 'bailarina', 'baterista', 'binoculares', 'bromista', 'caballero', 'cachorrito', 'camarógrafo', 'campamento',
+    'candelabro', 'carpinchito', 'carpintero', 'celebración', 'centinela', 'científico', 'circuito', 'colibrí', 'compañero', 'computadora',
+    'constelación', 'construcción', 'creatividad', 'cuentacuentos', 'descubrimiento', 'despertador', 'dibujante', 'diccionario', 'diferencia', 'ecologista',
+    'electricidad', 'enfermería', 'equipamiento', 'escalofrío', 'espectáculo', 'experimento', 'fabricante', 'fotografía', 'frambuesa', 'geografía',
+    'girasoles', 'guardabosque', 'guardabrisas', 'herramienta', 'hipopótamo', 'iluminación', 'imaginación', 'instrumento', 'invernadero', 'investigador',
+    'jardinero', 'kilómetro', 'laboratorio', 'lavandería', 'librería', 'magdalena', 'malabarista', 'matemáticas', 'mecánica', 'microscopio',
+    'motocicleta', 'movimiento', 'multiplicar', 'naturaleza', 'navegación', 'observatorio', 'organización', 'ornitorrinco', 'palomitas', 'paracaídas',
+    'patinador', 'pensamiento', 'personaje', 'planificación', 'platillo', 'preparación', 'rompecabezas', 'sacapuntas', 'saltamontes', 'sastrería',
+    'submarino', 'superhéroe', 'tecnología', 'telescopio', 'temperatura', 'terminación', 'trampolín', 'transportar', 'trombón', 'viajero',
+    'vocabulario', 'voluntario', 'xilófono', 'zanahoria', 'zoológico',
+  ],
+]
+
+export const BOSS_COMBOS = [
+  ['roca', 'muro', 'piedra'],
+  ['magia', 'fuego', 'hielo'],
+  ['runa', 'cristal', 'escudo'],
+  ['fuerza', 'rayo', 'trueno'],
+  ['gigante', 'hechizo', 'guardián'],
+]
+
+export const BOSSES = {
+  3: {
+    name: 'Gigante de piedra',
+    combos: BOSS_COMBOS,
+    wordsPerCombo: 3,
+    speed: 9,
+    calmSpeed: 5,
+    speedIncrease: .35,
+    attack: {
+      kind: 'rock',
+      label: 'roca',
+      launchMessage: '¡Roca en vuelo! Escribe su palabra',
+      destroyedMessage: '¡Roca destruida! Continúa el hechizo',
+      impactMessage: '¡La roca llegó al castillo!',
+      offsetX: -70,
+      offsetY: -120,
+      arc: 92,
+      words: ['sol', 'sal', 'luz', 'pez', 'red', 'ola', 'nube', 'rayo', 'lava', 'luna', 'cubo', 'muro', 'pico', 'roca', 'gema', 'agua', 'aire', 'rama', 'hoja', 'paz'],
+      firstDelay: 6,
+      calmFirstDelay: 9,
+      cooldown: 8,
+      calmCooldown: 12,
+      flightTime: 7,
+      calmFlightTime: 11,
+    },
+    defeatedMessage: '¡Gigante derrotado!',
+    hitMessage: '¡Armadura destruida!',
+  },
+  5: {
+    name: 'Dragón de las Runas',
+    combos: [
+      ['naturaleza', 'biodiversidad', 'precipitación', 'ecosistema'],
+      ['ornitorrinco', 'hipopótamo', 'saltamontes', 'murciélago'],
+      ['excursionista', 'rompecabezas', 'descubrimiento', 'extraordinario'],
+      ['microscopio', 'experimentación', 'electricidad', 'investigación'],
+      ['constelación', 'astronauta', 'observatorio', 'interplanetario'],
+      ['encantamiento', 'transformación', 'imaginación', 'criaturas'],
+      ['concentración', 'maravilloso', 'hechicería', 'perseverancia'],
+    ],
+    themes: ['Naturaleza', 'Animales', 'Aventuras', 'Ciencia', 'Espacio', 'Fantasía', 'Magia'],
+    wordsPerCombo: 4,
+    speed: 5.5,
+    calmSpeed: 3,
+    speedIncrease: .65,
+    breachX: 315,
+    attack: {
+      kind: 'fireball',
+      label: 'bola de fuego',
+      launchMessage: '¡Bola de fuego! Escribe su palabra',
+      destroyedMessage: '¡Bola de fuego apagada! Continúa el hechizo',
+      impactMessage: '¡El fuego llegó al castillo!',
+      offsetX: -120,
+      offsetY: -132,
+      arc: 36,
+      words: ['llama', 'brasa', 'ceniza', 'chispa', 'calor', 'ardor', 'fuego', 'volcán', 'cráter', 'rescate', 'escudo', 'antorcha', 'fogata', 'flama', 'candil', 'viento', 'relámpago', 'truenos', 'aurora', 'destello'],
+      firstDelay: 5,
+      calmFirstDelay: 8,
+      cooldown: 7,
+      calmCooldown: 11,
+      flightTime: 6,
+      calmFlightTime: 10,
+    },
+    defeatedMessage: '¡Dragón derrotado!',
+    hitMessage: '¡Runa destruida!',
+  },
+}
+
+// Maximum simultaneous enemies and seconds between arrivals in adventure mode.
+const WAVE_RULES = [
+  { max: 2, interval: 4 },
+  { max: 2, interval: 3.7 },
+  { max: 4, interval: 2.7 },
+  { max: 5, interval: 2.25 },
+  { max: 6, interval: 1.9 },
+]
+
+export function createGame(mode = 'normal') {
+  return {
+    status: 'ready', mode, level: 1, score: 0, lives: 3, solved: 0,
+    totalSolved: 0, correct: 0, errors: 0, combo: 0, bestCombo: 0,
+    enemies: [], boss: null, seenWords: new Set(), particles: [], target: null, spawnTimer: 0, nextId: 1,
+    flash: 0, message: '', messageTimer: 0, elapsed: 0,
+  }
+}
+
+export function startGame(mode) {
+  return { ...createGame(mode), status: 'playing' }
+}
+
+function spawn(game) {
+  // The closest enemy with the matching first letter is selected while typing.
+  // Prefer distinct initials so the player can choose any visible creature.
+  const available = LEVELS[game.level - 1].filter(word => !game.enemies.some(enemy => enemy.word === word))
+  const unused = available.filter(word => !game.seenWords.has(word))
+  const pool = unused.length ? unused : available
+  const distinctInitials = pool.filter(word => !game.enemies.some(enemy => enemy.word[0] === word[0]))
+  const candidates = distinctInitials.length ? distinctInitials : pool
+  const word = candidates[Math.floor(Math.random() * candidates.length)]
+  if (!word) return false
+
+  // Allow more than one creature per lane with clear space around its word.
+  const x = WIDTH - Math.max(85, word.length * 6 + 20)
+  const lanes = [0, 1, 2].filter(lane => !game.enemies.some(enemy =>
+    enemy.lane === lane && x - enemy.x < (word.length + enemy.word.length) * 6 + 36
+  ))
+  if (!lanes.length) return false
+
+  const lane = lanes[Math.floor(Math.random() * lanes.length)]
+  if (!unused.length) game.seenWords.clear()
+  game.seenWords.add(word)
+  game.enemies.push({
+    id: game.nextId++, word, typed: 0, x, y: 220 + lane * 76,
+    lane, kind: Math.floor(Math.random() * 3), phase: Math.random() * Math.PI * 2,
+  })
+  return true
+}
+
+function burst(game, enemy) {
+  for (let i = 0; i < 22; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const speed = 30 + Math.random() * 150
+    game.particles.push({
+      x: enemy.x, y: enemy.y - 20, vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed, life: .5 + Math.random() * .4,
+      color: ['#ffdf89', '#a5f0bb', '#fff5ca', '#b5a0f4'][i % 4],
+    })
+  }
+}
+
+export function notify(game, message) {
+  game.message = message
+  game.messageTimer = 1.8
+}
+
+function nextLevel(game) {
+  if (game.level === LEVELS.length) {
+    game.boss = null
+    game.status = 'won'
+    return
+  }
+
+  game.level++
+  game.solved = 0
+  game.enemies = []
+  game.boss = null
+  game.target = null
+  game.seenWords.clear()
+  game.spawnTimer = 2
+  notify(game, `¡Nivel ${game.level}!`)
+}
+
+function startBoss(game) {
+  const config = BOSSES[game.level]
+  game.boss = {
+    level: game.level, x: 770, y: 362, segment: 0, charge: 0, typed: 0,
+    word: config.combos[0][0], hitTimer: 0, defeatTimer: 0,
+    projectile: null, lastAttackWord: null,
+    throwTimer: config.attack ? (game.mode === 'calm' ? config.attack.calmFirstDelay : config.attack.firstDelay) : null,
+  }
+  notify(game, game.level === 5 ? '¡Cuatro palabras por hechizo!' : '¡Tres palabras por hechizo!')
+}
+
+function completeBossWord(game) {
+  const boss = game.boss
+  const config = BOSSES[boss.level]
+  boss.charge++
+  boss.typed = 0
+  if (boss.charge === config.combos[boss.segment].length) {
+    boss.segment++
+    boss.charge = 0
+    boss.hitTimer = .65
+    game.score += 100
+    game.flash = .25
+    burst(game, { x: boss.x, y: boss.y - 100 })
+    if (boss.segment === config.combos.length) {
+      boss.word = ''
+      boss.defeatTimer = 1.8
+      notify(game, config.defeatedMessage)
+      return
+    }
+    notify(game, config.hitMessage)
+  } else {
+    notify(game, `¡Carga ${boss.charge}/${config.wordsPerCombo}!`)
+  }
+  boss.word = config.combos[boss.segment][boss.charge]
+}
+
+export function typeLetter(game, letter) {
+  if (game.status !== 'playing' || game.boss?.defeatTimer > 0) return false
+  letter = letter.toLocaleLowerCase('es').normalize('NFC')
+  if (!/^\p{L}$/u.test(letter)) return false
+  let enemy = game.boss?.projectile || game.boss || game.enemies.find(item => item.id === game.target)
+  if (!enemy) {
+    enemy = game.enemies.filter(item => item.word[0] === letter).sort((a, b) => a.x - b.x)[0]
+    if (enemy) game.target = enemy.id
+  }
+  if (!enemy || enemy.word[enemy.typed] !== letter) {
+    game.errors++
+    game.combo = 0
+    notify(game, '¡Inténtalo otra vez!')
+    return true
+  }
+
+  enemy.typed++
+  game.correct++
+  if (enemy.typed === enemy.word.length) {
+    game.combo++
+    game.bestCombo = Math.max(game.bestCombo, game.combo)
+    game.score += enemy.word.length * 10 + Math.max(0, game.combo - 1) * 5
+    game.totalSolved++
+    if (game.boss?.projectile === enemy) {
+      burst(game, enemy)
+      game.score += 25
+      game.flash = .25
+      resolveProjectile(game)
+      notify(game, BOSSES[game.boss.level].attack.destroyedMessage)
+    } else if (game.boss) {
+      completeBossWord(game)
+    } else {
+      game.solved++
+      game.enemies = game.enemies.filter(item => item !== enemy)
+      game.target = null
+      burst(game, enemy)
+      game.flash = .25
+      notify(game, game.combo > 1 ? `¡Racha x${game.combo}!` : '¡Buen hechizo!')
+      if (game.solved === WORDS_PER_LEVEL) {
+        if (BOSSES[game.level]) startBoss(game)
+        else nextLevel(game)
+      }
+    }
+  }
+  return true
+}
+
+export function releaseTarget(game) {
+  const enemy = game.boss?.projectile || game.boss || game.enemies.find(item => item.id === game.target)
+  if (enemy) enemy.typed = 0
+  game.target = null
+}
+
+function launchProjectile(game) {
+  const boss = game.boss
+  const config = BOSSES[boss.level].attack
+  const available = config.words.filter(word => word !== boss.lastAttackWord && word !== boss.word)
+  const word = available[Math.floor(Math.random() * available.length)]
+  const duration = game.mode === 'calm' ? config.calmFlightTime : config.flightTime
+  const x = boss.x + config.offsetX
+  const y = boss.y + config.offsetY
+  boss.lastAttackWord = word
+  boss.projectile = {
+    kind: config.kind, word, typed: 0, duration, remaining: duration,
+    startX: x, startY: y, x, y,
+  }
+  notify(game, config.launchMessage)
+}
+
+function resolveProjectile(game) {
+  const boss = game.boss
+  const config = BOSSES[boss.level].attack
+  boss.projectile = null
+  boss.throwTimer = game.mode === 'calm' ? config.calmCooldown : config.cooldown
+}
+
+function advanceProjectile(game, dt) {
+  const boss = game.boss
+  const config = BOSSES[boss.level].attack
+  if (!boss.projectile) {
+    boss.throwTimer -= dt
+    if (boss.throwTimer <= 0) {
+      launchProjectile(game)
+      return true
+    }
+    return false
+  }
+
+  const projectile = boss.projectile
+  const previousSecond = Math.ceil(projectile.remaining)
+  projectile.remaining = Math.max(0, projectile.remaining - dt)
+  const progress = 1 - projectile.remaining / projectile.duration
+  projectile.x = projectile.startX + (178 - projectile.startX) * progress
+  projectile.y = projectile.startY + (325 - projectile.startY) * progress - Math.sin(progress * Math.PI) * config.arc
+
+  if (projectile.remaining > 0) return previousSecond !== Math.ceil(projectile.remaining)
+
+  burst(game, projectile)
+  game.combo = 0
+  if (game.mode !== 'calm') {
+    game.lives--
+    if (game.lives <= 0) game.status = 'lost'
+  }
+  resolveProjectile(game)
+  notify(game, game.mode === 'calm' ? '¡Sigue con tu hechizo!' : config.impactMessage)
+  return true
+}
+
+function advanceBoss(game, dt) {
+  const boss = game.boss
+  boss.hitTimer = Math.max(0, boss.hitTimer - dt)
+  if (boss.defeatTimer > 0) {
+    boss.defeatTimer -= dt
+    if (boss.defeatTimer <= 0) {
+      nextLevel(game)
+      return true
+    }
+    return false
+  }
+
+  // Give the child plenty of time to type. A breach costs a life in adventure
+  // mode and sends the giant back, preserving every completed word and segment.
+  const config = BOSSES[boss.level]
+  const calm = game.mode === 'calm'
+  const acceleration = (config.speedIncrease || 0) * boss.segment
+  const speed = calm ? config.calmSpeed + acceleration / 2 : config.speed + acceleration
+  boss.x -= speed * dt
+  if (boss.x <= (config.breachX || 270)) {
+    boss.x = 770
+    if (config.attack) resolveProjectile(game)
+    if (game.mode !== 'calm') {
+      game.lives--
+      if (game.lives <= 0) game.status = 'lost'
+    }
+    notify(game, '¡Sigue cargando tu hechizo!')
+    return true
+  }
+  return config.attack ? advanceProjectile(game, dt) : false
+}
+
+export function advance(game, dt) {
+  if (game.status !== 'playing') return false
+  let changed = false
+  game.elapsed += dt
+  game.spawnTimer -= dt
+  game.flash = Math.max(0, game.flash - dt)
+  const hadMessage = game.messageTimer > 0
+  game.messageTimer = Math.max(0, game.messageTimer - dt)
+  if (hadMessage && !game.messageTimer) changed = true
+
+  if (game.boss) changed = advanceBoss(game, dt) || changed
+  else changed = advanceEnemies(game, dt) || changed
+
+  for (const p of game.particles) {
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    p.vy += 85 * dt
+    p.life -= dt
+  }
+  game.particles = game.particles.filter(p => p.life > 0)
+  return changed
+}
+
+function advanceEnemies(game, dt) {
+  let changed = false
+  const calm = game.mode === 'calm'
+  const wave = WAVE_RULES[game.level - 1]
+  const maxEnemies = calm ? 1 : wave.max
+  if (game.spawnTimer <= 0 && game.enemies.length < maxEnemies &&
+      game.solved + game.enemies.length < WORDS_PER_LEVEL) {
+    if (spawn(game)) {
+      game.spawnTimer = calm ? 2 : wave.interval
+      changed = true
+    }
+  }
+
+  for (const enemy of game.enemies) {
+    enemy.x -= (calm ? 22 : 27 + game.level * 5) * dt
+  }
+  const escaped = game.enemies.filter(enemy => enemy.x < 160)
+  for (const enemy of escaped) {
+    game.enemies = game.enemies.filter(item => item !== enemy)
+    if (game.target === enemy.id) game.target = null
+    game.combo = 0
+    if (!calm) game.lives--
+    notify(game, calm ? '¡Puedes seguir practicando!' : '¡Cuidado con el castillo!')
+    changed = true
+    if (game.lives <= 0) {
+      game.lives = 0
+      game.status = 'lost'
+      break
+    }
+  }
+  return changed
+}
+
+export function snapshot(game) {
+  return {
+    status: game.status, mode: game.mode, level: game.level, score: game.score,
+    lives: game.lives, solved: game.solved, totalSolved: game.totalSolved,
+    combo: game.combo, bestCombo: game.bestCombo, message: game.messageTimer ? game.message : '',
+    correct: game.correct, errors: game.errors,
+    boss: game.boss && { ...game.boss, projectile: game.boss.projectile && { ...game.boss.projectile } },
+    target: game.boss?.projectile ? { ...game.boss.projectile } : game.boss?.word ? { ...game.boss } : game.enemies.find(enemy => enemy.id === game.target),
+  }
+}
