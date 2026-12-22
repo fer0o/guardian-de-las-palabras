@@ -1,4 +1,11 @@
-import { WIDTH, HEIGHT, BOSSES } from './game.js'
+import { WIDTH, HEIGHT, BOSSES, DAMAGE_FLASH_DURATION, LOSS_ANIMATION_DURATION } from './game.js'
+import { MANA_MAX } from './mana.js'
+import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
+
+export const FREEZE_SLOT = { x: 250, y: 377, width: 150, height: 38 }
+export const SHIELD_SLOT = { x: 408, y: 377, width: 150, height: 38 }
+export const HEAL_SLOT = { x: 566, y: 377, width: 150, height: 38 }
+export const STORM_SLOT = { x: 724, y: 377, width: 150, height: 38 }
 
 const wizardPixels = [
   '.......a........',
@@ -20,6 +27,21 @@ const wizardPixels = [
   '..hhh....hhh....',
 ]
 const wizardColors = { a: '#74575f', b: '#b487b7', c: '#f9caa0', d: '#332b3c', e: '#f4e4cd', f: '#f7d783', g: '#987345', h: '#332b3c' }
+
+const restingWizardPixels = [
+  '.....aa.........',
+  '....aaaa........',
+  '...aaaaaa.......',
+  '..aaaaabaaaa....',
+  '.aaaaaaaaaaaa...',
+  '....cccc........',
+  '...cddcdc.......',
+  '....ccee........',
+  '...aabeea.......',
+  '..aabbbbaa......',
+  '..aaaaaaaahhh...',
+  '.hhh...hhh.gggff',
+]
 
 const monsters = [
   {
@@ -142,7 +164,7 @@ function stone(ctx, x, y, w, h, shade, light, dark) {
   rect(ctx, dark, x + w - 20, y + 25, 10, 5)
 }
 
-function drawGolem(ctx, boss, time) {
+function drawGolem(ctx, boss, time, frozen) {
   const defeated = boss.segment === BOSSES[boss.level].combos.length
   const fall = defeated ? 1 - Math.max(0, boss.defeatTimer) / 1.8 : 0
   const impact = boss.hitTimer > 0 ? Math.round(Math.sin(boss.hitTimer * 48) * 4) : 0
@@ -156,10 +178,10 @@ function drawGolem(ctx, boss, time) {
   ctx.ellipse(x, boss.y + 5, 88, 12, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.translate(x, y)
-  const body = ['#777c87', '#a4a9b0', '#595e6b']
+  const body = frozen ? ['#688fb5', '#b0d9f4', '#445f8b'] : ['#777c87', '#a4a9b0', '#595e6b']
   const throwing = boss.projectile && boss.projectile.duration - boss.projectile.remaining < .5
   const armLift = throwing ? 12 : 0
-  const armor = boss.hitTimer > .35 ? ['#e4cf9b', '#fff1bd', '#ad8e73'] : ['#96999f', '#c5c7c6', '#717581']
+  const armor = boss.hitTimer > .35 ? ['#e4cf9b', '#fff1bd', '#ad8e73'] : frozen ? ['#8bc2e7', '#d4f2ff', '#557ba6'] : ['#96999f', '#c5c7c6', '#717581']
 
   // A broad, friendly golem with a mossy crown and five removable armor slabs.
   stone(ctx, -55 - fall * 25, -45, 45, 45, ...body)
@@ -203,7 +225,7 @@ function drawGolem(ctx, boss, time) {
   drawBossWord(ctx, boss, x, y - 223, !boss.projectile)
 }
 
-function drawRock(ctx, rock, time) {
+function drawRock(ctx, rock, time, frozen) {
   const x = Math.round(rock.x)
   const y = Math.round(rock.y)
   // A flying, tumbling stone with a visible countdown under its word.
@@ -216,8 +238,8 @@ function drawRock(ctx, rock, time) {
   ctx.translate(x, y)
   ctx.rotate(time * 3)
   polygon(ctx, '#393943', [[-21, -12], [-10, -22], [11, -22], [22, -10], [22, 12], [9, 22], [-12, 22], [-22, 8]])
-  polygon(ctx, '#8b9299', [[-16, -10], [-8, -17], [9, -17], [17, -8], [17, 9], [7, 17], [-10, 17], [-17, 6]])
-  rect(ctx, '#c2c5c9', -10, -15, 15, 5)
+  polygon(ctx, frozen ? '#8ebee3' : '#8b9299', [[-16, -10], [-8, -17], [9, -17], [17, -8], [17, 9], [7, 17], [-10, 17], [-17, 6]])
+  rect(ctx, frozen ? '#ddf3ff' : '#c2c5c9', -10, -15, 15, 5)
   rect(ctx, '#737985', 3, 2, 14, 5)
   rect(ctx, '#666b76', -5, 7, 12, 7)
   rect(ctx, '#b3b8bd', -14, -6, 5, 8)
@@ -226,28 +248,28 @@ function drawRock(ctx, rock, time) {
   drawProjectileWord(ctx, rock, x, y)
 }
 
-function drawFireball(ctx, projectile, time) {
+function drawFireball(ctx, projectile, time, frozen) {
   const x = Math.round(projectile.x)
   const y = Math.round(projectile.y)
   const flicker = Math.round(Math.sin(time * 18) * 6)
   ctx.save()
   ctx.translate(x, y)
   ctx.globalAlpha = .23
-  ctx.fillStyle = '#fe7952'
+  ctx.fillStyle = frozen ? '#80caff' : '#fe7952'
   ctx.beginPath()
   ctx.arc(0, 0, 35 + Math.abs(flicker), 0, Math.PI * 2)
   ctx.fill()
   ctx.globalAlpha = 1
   // Stepped flame shapes and a pale core, with the tail flickering as it flies.
-  polygon(ctx, '#b95143', [[-27, -10], [-18, -21], [4, -25], [20, -15], [42, -18 + flicker], [30, -5], [58, 0], [35, 8], [46, 18 - flicker], [19, 15], [6, 25], [-19, 20], [-27, 10]])
-  polygon(ctx, '#ef7b4b', [[-22, -9], [-13, -17], [3, -20], [17, -10], [34, -12 + flicker], [24, 0], [42, 4], [20, 12], [6, 19], [-16, 15], [-22, 6]])
-  polygon(ctx, '#ffbc62', [[-17, -7], [-10, -13], [5, -14], [14, -5], [28, 1], [13, 9], [4, 14], [-12, 10], [-17, 4]])
-  rect(ctx, '#fff2b6', -12, -7, 17, 14)
+  polygon(ctx, frozen ? '#477ab1' : '#b95143', [[-27, -10], [-18, -21], [4, -25], [20, -15], [42, -18 + flicker], [30, -5], [58, 0], [35, 8], [46, 18 - flicker], [19, 15], [6, 25], [-19, 20], [-27, 10]])
+  polygon(ctx, frozen ? '#6baee4' : '#ef7b4b', [[-22, -9], [-13, -17], [3, -20], [17, -10], [34, -12 + flicker], [24, 0], [42, 4], [20, 12], [6, 19], [-16, 15], [-22, 6]])
+  polygon(ctx, frozen ? '#b4e2ff' : '#ffbc62', [[-17, -7], [-10, -13], [5, -14], [14, -5], [28, 1], [13, 9], [4, 14], [-12, 10], [-17, 4]])
+  rect(ctx, frozen ? '#e3f7ff' : '#fff2b6', -12, -7, 17, 14)
   rect(ctx, '#fff9df', -10, -4, 10, 7)
   for (let i = 0; i < 4; i++) {
     const spark = (time * 25 + i * 11) % 45
     ctx.globalAlpha = 1 - spark / 45
-    rect(ctx, i % 2 ? '#ffbc62' : '#f38250', 25 + spark, -12 + i * 8 + flicker, 4, 4)
+    rect(ctx, frozen ? '#b4e2ff' : i % 2 ? '#ffbc62' : '#f38250', 25 + spark, -12 + i * 8 + flicker, 4, 4)
   }
   ctx.restore()
   drawProjectileWord(ctx, projectile, x, y)
@@ -261,7 +283,7 @@ function drawProjectileWord(ctx, projectile, x, y) {
   const boxWidth = Math.max(90, width + 24)
   const left = x - width / 2
   const labelY = y + 32
-  const urgent = projectile.remaining <= 3
+  const urgent = projectile.remaining <= 3 || projectile.wordErrors >= 3
   const accent = urgent ? '#f19184' : projectile.kind === 'fireball' ? '#ffad76' : '#f7d297'
   rect(ctx, accent, x - boxWidth / 2, labelY, boxWidth, 40)
   rect(ctx, '#252c3f', x - boxWidth / 2 + 2, labelY + 2, boxWidth - 4, 36)
@@ -287,7 +309,7 @@ const dragonPalettes = [
 
 let dragonCanvas
 
-function drawDragon(ctx, boss, time) {
+function drawDragon(ctx, boss, time, frozen) {
   if (!dragonCanvas) {
     dragonCanvas = document.createElement('canvas')
     dragonCanvas.width = 56
@@ -295,7 +317,7 @@ function drawDragon(ctx, boss, time) {
   }
   const pixel = dragonCanvas.getContext('2d')
   pixel.clearRect(0, 0, 56, 42)
-  const [skin, light, shadow, membrane] = dragonPalettes[boss.segment]
+  const [skin, light, shadow, membrane] = frozen ? ['#76a9d8', '#c4e8ff', '#426590', '#a0caec'] : dragonPalettes[boss.segment]
   const outline = '#383247'
   const defeated = boss.segment === BOSSES[boss.level].combos.length
   const fall = defeated ? 1 - Math.max(0, boss.defeatTimer) / 1.8 : 0
@@ -403,7 +425,7 @@ function drawBossWord(ctx, boss, x, labelY, active = true) {
   const left = x - width / 2
   ctx.save()
   if (!active) ctx.globalAlpha = .65
-  rect(ctx, active ? '#f3cb87' : '#8e8d9a', left - 17, labelY, width + 34, 40)
+  rect(ctx, active ? boss.wordErrors >= 3 ? '#f19184' : '#f3cb87' : '#8e8d9a', left - 17, labelY, width + 34, 40)
   rect(ctx, '#252c3f', left - 14, labelY + 3, width + 28, 34)
   const typed = boss.word.slice(0, boss.typed)
   ctx.fillStyle = '#a4e5ab'
@@ -412,6 +434,328 @@ function drawBossWord(ctx, boss, x, labelY, active = true) {
   const typedWidth = ctx.measureText(typed).width
   ctx.fillText(boss.word.slice(boss.typed), left + typedWidth, labelY + 20)
   if (active) rect(ctx, '#f4ce83', left + typedWidth, labelY + 32, 16, 2)
+  ctx.restore()
+}
+
+// Keep the animated fill local to the renderer, while the game tracks real mana.
+let manaAnimation = { game: null, value: 0, time: 0 }
+
+function drawMana(ctx, game, time) {
+  if (manaAnimation.game !== game) {
+    manaAnimation = { game, value: 0, time }
+  }
+  const dt = Math.max(0, time - manaAnimation.time)
+  manaAnimation.time = time
+  if (game.mana === null) return
+
+  const difference = game.mana - manaAnimation.value
+  manaAnimation.value += Math.sign(difference) * Math.min(Math.abs(difference), dt * 65)
+
+  // The reserve sits directly beneath the guardian in the foreground.
+  const x = 12
+  const y = 377
+  const width = 230
+  const trackWidth = width - 12
+  const fillWidth = Math.round(trackWidth * manaAnimation.value / MANA_MAX)
+
+  ctx.save()
+  rect(ctx, '#202437', x, y, width, 38)
+  rect(ctx, '#667fbc', x + 3, y + 3, width - 6, 32)
+  rect(ctx, '#292d46', x + 5, y + 5, width - 10, 28)
+  rect(ctx, '#91bdf0', x + 10, y + 8, 4, 4)
+  rect(ctx, '#91bdf0', x + 8, y + 10, 8, 4)
+  rect(ctx, '#91bdf0', x + 10, y + 14, 4, 3)
+
+  ctx.textBaseline = 'top'
+  ctx.font = 'bold 15px monospace'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#d3e5ff'
+  ctx.fillText('MANÁ', x + 21, y + 6)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = '#b6d7ff'
+  ctx.fillText(`${game.mana}/${MANA_MAX}`, x + width - 9, y + 6)
+
+  rect(ctx, '#141e36', x + 6, y + 22, trackWidth, 10)
+  if (fillWidth > 0) {
+    rect(ctx, '#378ce5', x + 6, y + 22, fillWidth, 10)
+    rect(ctx, '#9ad8ff', x + 6, y + 22, fillWidth, 3)
+    rect(ctx, '#2459b0', x + 6, y + 30, fillWidth, 2)
+    rect(ctx, '#c7ecff', x + 6 + Math.max(0, fillWidth - 3), y + 23, Math.min(3, fillWidth), 6)
+  }
+  ctx.restore()
+}
+
+function snowflake(ctx, x, y, color, size = 2) {
+  rect(ctx, color, x - size, y - size * 3, size * 2, size * 6)
+  rect(ctx, color, x - size * 3, y - size, size * 6, size * 2)
+  for (const dx of [-1, 1]) {
+    for (const dy of [-1, 1]) {
+      rect(ctx, color, x + dx * size * 2 - size / 2, y + dy * size * 2 - size / 2, size, size)
+    }
+  }
+}
+
+function drawFrost(ctx, game, time) {
+  if (game.freezeRemaining <= 0) return
+  ctx.save()
+  ctx.globalAlpha = .14
+  rect(ctx, '#9bcfff', 0, 0, WIDTH, HEIGHT)
+  ctx.globalAlpha = .75
+  for (let i = 0; i < 20; i++) {
+    const x = (i * 97 + Math.sin(time + i) * 20 + WIDTH) % WIDTH
+    const y = (i * 47 + time * 17) % HEIGHT
+    snowflake(ctx, x, y, '#d8f2ff', i % 3 === 0 ? 2 : 1)
+  }
+  ctx.restore()
+}
+
+function shieldIcon(ctx, x, y, color, size) {
+  polygon(ctx, color, [[x - size * 3, y - size * 3], [x + size * 3, y - size * 3], [x + size * 3, y + size], [x, y + size * 4], [x - size * 3, y + size]])
+  polygon(ctx, '#305d80', [[x - size * 2, y - size * 2], [x + size * 2, y - size * 2], [x + size * 2, y + size], [x, y + size * 3], [x - size * 2, y + size]])
+  rect(ctx, color, x - size, y - size, size * 2, size * 3)
+}
+
+function heartIcon(ctx, x, y, color, size) {
+  const pixels = ['.aa.aa.', 'aaaaaaa', 'aaaaaaa', '.aaaaa.', '..aaa..', '...a...']
+  sprite(ctx, pixels, { a: color }, x - size * 3.5, y - size * 2.5, size)
+}
+
+function drawHealing(ctx, game) {
+  if (game.healFlash <= 0) return
+  const progress = 1 - game.healFlash / .9
+  ctx.save()
+  ctx.globalAlpha = 1 - progress
+  ctx.strokeStyle = '#a7e9b1'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.arc(154, 329, 22 + progress * 52, 0, Math.PI * 2)
+  ctx.stroke()
+  heartIcon(ctx, 154, 278 - progress * 42, '#baf4c0', 4)
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3
+    const distance = 20 + progress * 45
+    rect(ctx, '#baf4c0', 154 + Math.cos(angle) * distance, 329 + Math.sin(angle) * distance, 5, 5)
+  }
+  ctx.restore()
+}
+
+function drawShield(ctx, game, time) {
+  if (!game.shieldActive && game.shieldFlash <= 0) return
+  const impact = game.shieldActive ? 0 : 1 - game.shieldFlash / .65
+  const scale = 1 + impact * .35
+  const x = 154
+  const y = 330
+  const outline = [
+    [-34, -41], [0, -54], [34, -41], [46, -14], [46, 13],
+    [30, 34], [0, 48], [-30, 34], [-46, 13], [-46, -14],
+  ]
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(scale, scale)
+  ctx.globalAlpha = game.shieldActive ? .22 : .35 * (1 - impact)
+  polygon(ctx, '#80caff', outline)
+  ctx.globalAlpha = game.shieldActive ? .85 : 1 - impact
+  ctx.strokeStyle = '#a9e3ff'
+  ctx.lineWidth = game.shieldActive ? 3 : 5
+  ctx.beginPath()
+  outline.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))
+  ctx.closePath()
+  ctx.stroke()
+  rect(ctx, '#e0f7ff', -32, -42, 14, 3)
+  rect(ctx, '#e0f7ff', 41, -10, 3, 16)
+  for (let i = 0; i < 4; i++) {
+    const angle = time * 1.4 + i * Math.PI / 2
+    const sparkleX = Math.cos(angle) * 44
+    const sparkleY = Math.sin(angle) * 48
+    rect(ctx, '#d1f3ff', sparkleX, sparkleY, 4, 4)
+  }
+  ctx.restore()
+}
+
+function lightningIcon(ctx, x, y, color, size) {
+  polygon(ctx, color, [
+    [x + size, y - size * 4], [x - size * 3, y + size],
+    [x - size, y + size], [x - size, y + size * 4],
+    [x + size * 4, y - size], [x + size, y - size],
+  ])
+}
+
+function drawLightning(ctx, x, y, index, intensity) {
+  const points = [[x - 30 + index * 12, 0], [x + 13, y * .23], [x - 19, y * .41], [x + 21, y * .62], [x - 12, y * .79], [x, y]]
+  ctx.beginPath()
+  points.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))
+  ctx.strokeStyle = '#a78bfa'
+  ctx.lineWidth = 12
+  ctx.globalAlpha = intensity * .38
+  ctx.stroke()
+  ctx.strokeStyle = '#e7c0ff'
+  ctx.lineWidth = 6
+  ctx.globalAlpha = intensity * .9
+  ctx.stroke()
+  ctx.strokeStyle = '#fff3a5'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.moveTo(x - 19, y * .41)
+  ctx.lineTo(x - 48, y * .55)
+  ctx.lineTo(x - 34, y * .68)
+  ctx.strokeStyle = '#cfb5ff'
+  ctx.lineWidth = 3
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(x, y, 10 + (1 - intensity) * 37, 0, Math.PI * 2)
+  ctx.strokeStyle = '#ffe3a3'
+  ctx.lineWidth = 3
+  ctx.stroke()
+
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI * 2 / 7
+    const distance = 12 + (1 - intensity) * 42
+    rect(ctx, i % 2 ? '#d5b4ff' : '#fff0b1', x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 5, 5)
+  }
+}
+
+function drawStorm(ctx, game, time) {
+  if (game.stormFlash > 0) {
+    const intensity = game.stormFlash / STORM.flashDuration
+    ctx.save()
+    ctx.globalAlpha = intensity * .13
+    rect(ctx, '#a78bfa', 0, 0, WIDTH, HEIGHT)
+    game.stormStrikes.forEach((strike, i) => drawLightning(ctx, strike.x, strike.y, i, intensity))
+    ctx.restore()
+  }
+
+  if (game.boss && game.stormSlowRemaining > 0) {
+    ctx.save()
+    ctx.globalAlpha = .8
+    for (let i = 0; i < 6; i++) {
+      const angle = time * 2 + i * Math.PI / 3
+      const x = game.boss.x + Math.cos(angle) * 85
+      const y = game.boss.y - 90 + Math.sin(angle) * 65
+      lightningIcon(ctx, x, y, i % 2 ? '#e6b9ff' : '#ffe8a8', 2)
+    }
+    ctx.restore()
+  }
+}
+
+function drawPowerSlot(ctx, slot, { active, available, icon, label, detail, key, progress, readyColor = '#a9e3ff' }) {
+  const { x, y, width, height } = slot
+  const accent = active || available ? readyColor : '#818aa9'
+
+  ctx.save()
+  rect(ctx, '#202437', x, y, width, height)
+  rect(ctx, accent, x + 3, y + 3, width - 6, height - 6)
+  rect(ctx, active ? '#305d80' : available ? '#2d4b70' : '#292d46', x + 5, y + 5, width - 10, height - 10)
+  icon(ctx, x + 20, y + 17, accent, 3)
+  ctx.font = 'bold 13px monospace'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'top'
+  ctx.fillStyle = accent
+  ctx.fillText(label, x + 39, y + 6)
+  ctx.font = 'bold 12px monospace'
+  ctx.fillText(detail, x + 39, y + 21)
+  rect(ctx, available || active ? '#c0eaff' : '#4e5672', x + width - 24, y + 9, 16, 17)
+  ctx.fillStyle = available || active ? '#253b5a' : '#bdc3d6'
+  ctx.textAlign = 'center'
+  ctx.fillText(key, x + width - 16, y + 11)
+  if (progress > 0) {
+    rect(ctx, active ? '#bce9ff' : '#818aa9', x + 5, y + height - 5, Math.round((width - 10) * progress), 3)
+  }
+  ctx.restore()
+}
+
+function drawPowers(ctx, game) {
+  if (game.mana === null) return
+  const freezing = game.freezeRemaining > 0
+  drawPowerSlot(ctx, FREEZE_SLOT, {
+    active: freezing,
+    available: canFreeze(game),
+    icon: snowflake,
+    label: 'CONGELAR',
+    detail: freezing ? `${Math.ceil(game.freezeRemaining)}s` : `${FREEZE.cost} MANÁ`,
+    key: '1',
+    progress: game.freezeRemaining / FREEZE.duration,
+  })
+  drawPowerSlot(ctx, SHIELD_SLOT, {
+    active: game.shieldActive,
+    available: canShield(game),
+    icon: shieldIcon,
+    label: 'ESCUDO',
+    detail: game.shieldActive ? 'ACTIVO' : game.shieldCooldownRemaining > 0 ? `ESPERA ${Math.ceil(game.shieldCooldownRemaining)}s` : `${SHIELD.cost} MANÁ`,
+    key: '2',
+    progress: game.shieldActive ? 1 : game.shieldCooldownRemaining > 0 ? 1 - game.shieldCooldownRemaining / SHIELD.cooldown : 0,
+  })
+  if (game.level >= HEAL.unlockLevel) {
+    drawPowerSlot(ctx, HEAL_SLOT, {
+      active: game.healFlash > 0,
+      available: canHeal(game),
+      icon: heartIcon,
+      label: 'CURACIÓN',
+      detail: game.healCooldownRemaining > 0 ? `ESPERA ${Math.ceil(game.healCooldownRemaining)}s` : `${HEAL.cost} MANÁ`,
+      key: '3',
+      progress: game.healCooldownRemaining > 0 ? 1 - game.healCooldownRemaining / HEAL.cooldown : 0,
+    })
+  }
+  if (game.level >= STORM.unlockLevel) {
+    drawPowerSlot(ctx, STORM_SLOT, {
+      active: game.stormFlash > 0,
+      available: canStorm(game),
+      icon: lightningIcon,
+      label: 'TORMENTA',
+      detail: game.stormCooldownRemaining > 0 ? `ESPERA ${Math.ceil(game.stormCooldownRemaining)}s` : `${STORM.cost} MANÁ`,
+      key: '4',
+      progress: game.stormCooldownRemaining > 0 ? 1 - game.stormCooldownRemaining / STORM.cooldown : 0,
+      readyColor: '#ffe6a1',
+    })
+  }
+}
+
+function drawDamage(ctx, game) {
+  if (game.damageFlash <= 0) return
+  const intensity = game.damageFlash / DAMAGE_FLASH_DURATION
+  const progress = 1 - intensity
+  ctx.save()
+  // A brief, fading tint and red edges keep the words readable.
+  ctx.globalAlpha = intensity * .17
+  rect(ctx, '#cd4b53', 0, 0, WIDTH, HEIGHT)
+  ctx.globalAlpha = intensity * .65
+  rect(ctx, '#e66e72', 0, 0, WIDTH, 6)
+  rect(ctx, '#e66e72', 0, HEIGHT - 6, WIDTH, 6)
+  rect(ctx, '#e66e72', 0, 0, 6, HEIGHT)
+  rect(ctx, '#e66e72', WIDTH - 6, 0, 6, HEIGHT)
+
+  ctx.globalAlpha = intensity
+  heartIcon(ctx, 153, 278 - progress * 32, '#ffb1a7', 3)
+  ctx.font = 'bold 18px monospace'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#fff0dc'
+  ctx.fillText(`-${game.lastDamage}`, 176, 278 - progress * 32)
+  ctx.restore()
+}
+
+function drawLossScene(ctx, game) {
+  if (game.status !== 'lost') return
+  const progress = 1 - game.lossAnimationRemaining / LOSS_ANIMATION_DURATION
+  ctx.save()
+
+  // A soft fade follows the guardian sitting down to rest.
+  const dim = Math.max(0, (progress - .18) / .82)
+  ctx.globalAlpha = dim * .44
+  rect(ctx, '#121828', 0, 0, WIDTH, HEIGHT)
+
+  // The remaining magic drifts upward and fades away.
+  if (progress < 1) {
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4
+      const distance = 12 + progress * 60
+      const x = 162 + Math.cos(angle) * distance
+      const y = 315 + Math.sin(angle) * distance * .6 - progress * 54
+      ctx.globalAlpha = (1 - progress) * .8
+      rect(ctx, i % 2 ? '#c4d8ef' : '#ffe1a0', x, y, i % 2 ? 3 : 4, i % 2 ? 3 : 4)
+    }
+  }
   ctx.restore()
 }
 
@@ -425,6 +769,8 @@ export function draw(ctx, game, time) {
   }
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(landscape, 0, 0)
+  const frozen = game.freezeRemaining > 0
+  drawFrost(ctx, game, time)
   ctx.globalAlpha = .7
   for (let i = 0; i < 13; i++) {
     const x = (i * 91 + 200 + Math.sin(time + i) * 15) % WIDTH
@@ -437,7 +783,16 @@ export function draw(ctx, game, time) {
   ctx.beginPath()
   ctx.ellipse(155, 366, 29, 6, 0, 0, Math.PI * 2)
   ctx.fill()
-  sprite(ctx, wizardPixels, wizardColors, 122, 296 + bob, 4)
+  drawShield(ctx, game, time)
+  drawHealing(ctx, game)
+  const damageOffset = game.damageFlash > 0 ? Math.round(Math.sin(game.damageFlash * 45) * 5 * game.damageFlash / DAMAGE_FLASH_DURATION) : 0
+  const lossProgress = game.status === 'lost' ? 1 - game.lossAnimationRemaining / LOSS_ANIMATION_DURATION : 0
+  if (game.status === 'lost' && lossProgress >= .24) {
+    sprite(ctx, restingWizardPixels, wizardColors, 122, 318, 4)
+  } else {
+    const crouch = game.status === 'lost' ? Math.round(lossProgress * 45) : 0
+    sprite(ctx, wizardPixels, wizardColors, 122 + damageOffset, 296 + bob + crouch, 4)
+  }
   if (game.flash > 0) {
     ctx.strokeStyle = '#fff3b3'
     ctx.lineWidth = 3
@@ -446,12 +801,15 @@ export function draw(ctx, game, time) {
     ctx.stroke()
   }
 
+  drawMana(ctx, game, time)
+  drawPowers(ctx, game)
+
   if (game.boss) {
-    if (game.boss.level === 5) drawDragon(ctx, game.boss, time)
-    else drawGolem(ctx, game.boss, time)
+    if (game.boss.level === 5) drawDragon(ctx, game.boss, time, frozen)
+    else drawGolem(ctx, game.boss, time, frozen)
     const projectile = game.boss.projectile
-    if (projectile?.kind === 'fireball') drawFireball(ctx, projectile, time)
-    else if (projectile) drawRock(ctx, projectile, time)
+    if (projectile?.kind === 'fireball') drawFireball(ctx, projectile, time, frozen)
+    else if (projectile) drawRock(ctx, projectile, time, frozen)
   }
 
   for (const enemy of game.enemies.slice().sort((a, b) => a.y - b.y)) {
@@ -463,12 +821,12 @@ export function draw(ctx, game, time) {
     ctx.beginPath()
     ctx.ellipse(x, enemy.y + 14, 25, 5, 0, 0, Math.PI * 2)
     ctx.fill()
-    sprite(ctx, monster.pixels, monster.colors, x - 24, y - 29, 4)
+    sprite(ctx, monster.pixels, frozen ? { a: '#85bde7', b: '#e2f4ff', c: '#3d628b', d: '#508fbc' } : monster.colors, x - 24, y - 29, 4)
 
     ctx.font = 'bold 20px monospace'
     const textWidth = ctx.measureText(enemy.word).width
     const width = Math.max(52, textWidth + 20)
-    rect(ctx, active ? '#f4ce83' : '#262d3e', x - width / 2, y - 67, width, 30)
+    rect(ctx, active ? enemy.wordErrors >= 3 ? '#f19184' : '#f4ce83' : '#262d3e', x - width / 2, y - 67, width, 30)
     if (active) rect(ctx, '#253347', x - width / 2 + 2, y - 65, width - 4, 26)
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'left'
@@ -486,4 +844,7 @@ export function draw(ctx, game, time) {
     rect(ctx, p.color, p.x, p.y, 5, 5)
   }
   ctx.globalAlpha = 1
+  drawStorm(ctx, game, time)
+  drawDamage(ctx, game)
+  drawLossScene(ctx, game)
 }
