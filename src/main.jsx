@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, advance, typeLetter, releaseTarget, snapshot } from './game'
-import { draw } from './art'
+import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, advance, typeLetter, releaseTarget, castFreeze, castShield, castHeal, castStorm, snapshot } from './game'
+import { draw, FREEZE_SLOT, SHIELD_SLOT, HEAL_SLOT, STORM_SLOT } from './art'
+import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes'
+import { MANA_MAX } from './mana'
+import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers'
 import './style.css'
+
+const POWER_KEYS = new Map([['1', castFreeze], ['2', castShield], ['3', castHeal], ['4', castStorm]])
 
 function Icon({ name, size = 20 }) {
   const paths = {
@@ -40,6 +45,24 @@ function BossPanel({ boss }) {
   )
 }
 
+function CanvasPowerButton({ slot, label, disabled, onActivate }) {
+  return (
+    <button
+      className="canvas-power-button"
+      style={{
+        left: `${slot.x / WIDTH * 100}%`,
+        top: `${slot.y / HEIGHT * 100}%`,
+        width: `${slot.width / WIDTH * 100}%`,
+        height: `${slot.height / HEIGHT * 100}%`,
+      }}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={event => { event.stopPropagation(); onActivate() }}
+    />
+  )
+}
+
 function App() {
   const game = useRef(createGame())
   const canvas = useRef(null)
@@ -47,6 +70,7 @@ function App() {
   const composing = useRef(false)
   const [view, setView] = useState(() => snapshot(game.current))
   const [mode, setMode] = useState('normal')
+  const [variant, setVariant] = useState('classic')
   const sync = () => setView(snapshot(game.current))
   const focusKeyboard = () => requestAnimationFrame(() => keyboard.current?.focus())
 
@@ -76,9 +100,14 @@ function App() {
   }, [])
 
   function begin() {
-    game.current = startGame(mode)
+    game.current = startGame(mode, variant)
     sync()
     focusKeyboard()
+  }
+
+  function returnToMenu() {
+    game.current = createGame(mode, variant)
+    sync()
   }
 
   function togglePause() {
@@ -100,8 +129,19 @@ function App() {
     if (changed) sync()
   }
 
+  function activatePower(cast) {
+    if (cast(game.current)) sync()
+    focusKeyboard()
+  }
+
   useEffect(() => {
     function onKey(event) {
+      const cast = POWER_KEYS.get(event.key)
+      if (cast && game.current.status === 'playing' && game.current.mana !== null &&
+          !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !composing.current) {
+        event.preventDefault()
+        if (!event.repeat) activatePower(cast)
+      }
       if (event.key === 'Escape' && ['playing', 'paused'].includes(game.current.status)) {
         event.preventDefault()
         togglePause()
@@ -115,8 +155,10 @@ function App() {
   const paused = view.status === 'paused'
   const finished = ['won', 'lost'].includes(view.status)
   const playing = view.status === 'playing'
+  const losing = view.status === 'lost' && view.lossAnimationRemaining > 0
   const bossConfig = view.boss ? BOSSES[view.boss.level] : null
   const incomingProjectile = view.boss?.projectile
+  const wordErrors = view.target?.wordErrors ?? 0
   const accuracy = view.correct + view.errors ? Math.round(view.correct / (view.correct + view.errors) * 100) : 100
 
   return (
@@ -132,11 +174,11 @@ function App() {
           <h1>Tu teclado es tu magia<span>.</span></h1>
           <p>Escribe palabras, lanza hechizos y protege el castillo.</p>
         </div>
-        <div className="mode"><Icon name="shield" size={17} /> {ready ? 'Elige tu aventura' : view.mode === 'calm' ? 'Modo tranquilo' : 'Modo aventura'}</div>
+        <div className="mode"><Icon name="shield" size={17} /> {ready ? 'Elige tu aventura' : `${GAME_MODES[view.variant].label} · ${view.mode === 'calm' ? 'Tranquilo' : 'Aventura'}`}</div>
       </section>
 
       <section className="game-card" aria-label="Juego del guardián">
-        <div className="stats">
+        <div className={view.maxLives > 3 ? "stats advanced-stats" : "stats"}>
           <div className="stat level-stat">
             <div className="stat-label">NIVEL</div>
             <div className="level-row"><span className="stat-value">{view.level} <small>/ {LEVELS.length}</small></span><div className="level-dots">{LEVELS.map((_, i) => <span key={i} className={i < view.level ? 'done' : ''} />)}</div></div>
@@ -145,30 +187,81 @@ function App() {
           <div className="stat"><div className="stat-label">{view.boss ? 'HECHIZOS' : 'PALABRAS'}</div><span className="stat-value">{view.boss ? view.boss.segment : view.solved}<small> / {bossConfig ? bossConfig.combos.length : WORDS_PER_LEVEL}</small></span></div>
           <div className="stat life-stat">
             <div className="stat-label">VIDAS</div>
-            <div className="hearts">{Array.from({ length: 3 }, (_, i) => <span key={i} className={i < view.lives ? 'heart-filled' : 'heart-empty'}><Icon name="heart" size={23} /></span>)}</div>
+            <div className="hearts" role="img" aria-label={`${view.lives} de ${view.maxLives} corazones`}>{Array.from({ length: view.maxLives }, (_, i) => {
+              const hit = view.damageFlash > 0 && i >= view.lastLostHeart && i < view.lastLostHeart + view.lastDamage && i >= view.lives
+              return <span key={hit ? `hit-${i}-${view.damageCount}` : i} className={i < view.lives ? 'heart-filled' : hit ? 'heart-empty heart-hit' : 'heart-empty'}><Icon name="heart" size={23} /></span>
+            })}</div>
           </div>
           <button className="pause-button" onClick={togglePause} disabled={!playing && !paused} aria-label={paused ? 'Continuar' : 'Pausar'} title={paused ? 'Continuar (Esc)' : 'Pausar (Esc)'}><Icon name={paused ? 'play' : 'pause'} size={20} /></button>
         </div>
-        <div className={view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
+        <div className={ready ? "arena ready-arena" : view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
           <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Castillo, bosque y criaturas mágicas" />
-          {view.boss && <BossPanel boss={view.boss} />}
-          {!playing && (
-            <div className="overlay">
-              <div className={view.status === 'won' ? "modal victory-modal" : "modal"}>
+          {view.mana !== null && <span className="sr-only" role="meter" aria-label="Maná" aria-valuemin={0} aria-valuemax={MANA_MAX} aria-valuenow={view.mana}>{view.mana} de {MANA_MAX}</span>}
+          {view.mana !== null && playing && (
+            <>
+              <CanvasPowerButton
+                slot={FREEZE_SLOT}
+                label={view.freezeRemaining > 0 ? `Congelación activa, ${Math.ceil(view.freezeRemaining)} segundos` : `Congelar enemigos, ${FREEZE.cost} de maná, tecla 1`}
+                disabled={!canFreeze(view)}
+                onActivate={() => activatePower(castFreeze)}
+              />
+              <CanvasPowerButton
+                slot={SHIELD_SLOT}
+                label={view.shieldActive ? 'Escudo activo' : view.shieldCooldownRemaining > 0 ? `Escudo recargando, ${Math.ceil(view.shieldCooldownRemaining)} segundos` : `Activar escudo, ${SHIELD.cost} de maná, tecla 2`}
+                disabled={!canShield(view)}
+                onActivate={() => activatePower(castShield)}
+              />
+              {view.level >= HEAL.unlockLevel && (
+                <CanvasPowerButton
+                  slot={HEAL_SLOT}
+                  label={view.healCooldownRemaining > 0 ? `Curación recargando, ${Math.ceil(view.healCooldownRemaining)} segundos` : view.lives === view.maxLives ? `Curación, ${HEAL.cost} de maná, vidas completas` : `Recuperar una vida, ${HEAL.cost} de maná, tecla 3`}
+                  disabled={!canHeal(view)}
+                  onActivate={() => activatePower(castHeal)}
+                />
+              )}
+              {view.level >= STORM.unlockLevel && (
+                <CanvasPowerButton
+                  slot={STORM_SLOT}
+                  label={view.stormCooldownRemaining > 0 ? `Tormenta recargando, ${Math.ceil(view.stormCooldownRemaining)} segundos` : `Lanzar tormenta, ${STORM.cost} de maná, tecla 4`}
+                  disabled={!canStorm(view)}
+                  onActivate={() => activatePower(castStorm)}
+                />
+              )}
+            </>
+          )}
+          {view.boss && view.status !== 'lost' && <BossPanel boss={view.boss} />}
+          {!playing && !losing && (
+            <div className={view.status === 'lost' ? "overlay defeat-overlay" : "overlay"}>
+              <div className={view.status === 'won' ? "modal victory-modal" : view.status === 'lost' ? "modal defeat-modal" : ready ? "modal selection-modal" : "modal"}>
                 <div className="modal-symbol">{view.status === 'won' ? <span className="victory-medal">★</span> : finished ? '♥' : '✦'}</div>
                 {view.status === 'won' && <div className="victory-caption">¡AVENTURA COMPLETADA!</div>}
                 <h2>{ready ? '¡Hola, pequeño mago!' : paused ? 'Un pequeño descanso' : view.status === 'won' ? '¡Maestro de las palabras!' : '¡Buen intento, guardián!'}</h2>
                 <p>{ready ? 'Las criaturas del bosque se acercan. Escribe las palabras sobre ellas para lanzar tus hechizos.' : paused ? 'Tu aventura te espera.' : view.status === 'won' ? '¡Has derrotado al Dragón de las Runas y protegido el castillo! Tu magia ha llegado al máximo nivel.' : 'Cada aventura te ayuda a escribir mejor. ¡Puedes volver a intentarlo!'}</p>
-                {ready && <div className="mode-options" aria-label="Dificultad">
-                  <button aria-pressed={mode === 'calm'} className={mode === 'calm' ? 'selected' : ''} onClick={() => setMode('calm')}><strong>🌱 Tranquilo</strong><span>Sin perder vidas</span></button>
-                  <button aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'selected' : ''} onClick={() => setMode('normal')}><strong>⚡ Aventura</strong><span>Protege el castillo</span></button>
-                </div>}
+                {ready && (
+                  <div className="game-selection">
+                    <span className="selection-label">MODALIDAD</span>
+                    <div className="mode-options" aria-label="Modalidad">
+                      {Object.entries(GAME_MODES).map(([key, config]) => (
+                        <button key={key} aria-pressed={variant === key} className={variant === key ? 'selected' : ''} onClick={() => setVariant(key)}>
+                          <strong>{key === 'classic' ? '⚔ ' : '✧ '}{config.label}</strong><span>{config.description}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <span className="selection-label">DIFICULTAD</span>
+                    <div className="mode-options" aria-label="Dificultad">
+                      <button aria-pressed={mode === 'calm'} className={mode === 'calm' ? 'selected' : ''} onClick={() => setMode('calm')}><strong>🌱 Tranquilo</strong><span>Sin perder vidas</span></button>
+                      <button aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'selected' : ''} onClick={() => setMode('normal')}><strong>⚡ Aventura</strong><span>Protege el castillo</span></button>
+                    </div>
+                  </div>
+                )}
                 {finished && <div className="results"><div><strong>{view.score}</strong><span>Puntos</span></div><div><strong>{view.totalSolved}</strong><span>Palabras</span></div><div><strong>{accuracy}%</strong><span>Precisión</span></div></div>}
                 <button className="primary" onClick={paused ? togglePause : begin}><Icon name={finished ? 'restart' : 'play'} size={19} /> {ready ? 'Comenzar aventura' : paused ? 'Continuar aventura' : 'Jugar de nuevo'}</button>
                 {paused && <button className="text-button" onClick={begin}>Reiniciar partida</button>}
+                {(paused || finished) && <button className="text-button menu-button" onClick={returnToMenu}>Volver al inicio</button>}
               </div>
             </div>
           )}
+          {losing && <span className="sr-only" role="status">El guardián necesita descansar</span>}
           {playing && view.message && <div className="toast" role="status">{view.message}</div>}
         </div>
         <div className={incomingProjectile ? `typing-area projectile-warning ${incomingProjectile.kind}` : "typing-area"}>
@@ -180,6 +273,12 @@ function App() {
             {playing && incomingProjectile && <span className={incomingProjectile.remaining <= 3 ? "projectile-countdown urgent" : "projectile-countdown"} aria-label="Tiempo de vuelo">{Math.ceil(incomingProjectile.remaining)}s</span>}
             {playing && view.target && <span className="typing-progress" aria-hidden="true"><span>{view.target.word.slice(0, view.target.typed)}</span>{view.target.word.slice(view.target.typed)}</span>}
           </div>
+          {hasWordPenalty(view) && (
+            <div className={wordErrors >= MAX_WORD_ERRORS - 2 ? 'word-errors warning' : 'word-errors'} role="meter" aria-label="Errores en la palabra actual" aria-valuemin={0} aria-valuemax={MAX_WORD_ERRORS} aria-valuenow={wordErrors} title="Cinco errores en una palabra cuestan un corazón">
+              <small>{wordErrors === MAX_WORD_ERRORS ? 'VIDA PERDIDA' : 'ERRORES'}</small>
+              <div className="word-error-count"><strong>{wordErrors}/{MAX_WORD_ERRORS}</strong><div className="error-pips">{Array.from({ length: MAX_WORD_ERRORS }, (_, i) => <span key={i} className={i < wordErrors ? 'used' : ''} />)}</div></div>
+            </div>
+          )}
           <div className="streak"><span>✦</span><div><small>RACHA</small><strong>x{view.combo}</strong></div></div>
         </div>
       </section>
