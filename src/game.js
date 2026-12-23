@@ -1,5 +1,5 @@
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes.js'
-import { unlockMana, rechargeMana } from './mana.js'
+import { MANA_MAX, unlockMana, rechargeMana } from './mana.js'
 import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
 
 export const DAMAGE_FLASH_DURATION = .55
@@ -149,16 +149,23 @@ const WAVE_RULES = [
 
 export function createGame(mode = 'normal', variant = 'classic') {
   return {
-    status: 'ready', mode, variant, level: 1, score: 0, lives: 3, maxLives: GAME_MODES[variant].maxLives, solved: 0, mana: null, freezeRemaining: 0, shieldActive: false, shieldFlash: 0, shieldCooldownRemaining: 0, healFlash: 0, healCooldownRemaining: 0,
+    status: 'ready', mode, variant, level: 1, startLevel: 1, completedLevel: 0, score: 0, lives: 3, maxLives: GAME_MODES[variant].maxLives, solved: 0, mana: null, freezeRemaining: 0, shieldActive: false, shieldFlash: 0, shieldCooldownRemaining: 0, healFlash: 0, healCooldownRemaining: 0,
     stormFlash: 0, stormStrikes: [], stormCooldownRemaining: 0, stormSlowRemaining: 0,
-    totalSolved: 0, correct: 0, errors: 0, combo: 0, bestCombo: 0,
+    totalSolved: 0, correct: 0, errors: 0, combo: 0, bestCombo: 0, soundEvents: [],
     enemies: [], boss: null, seenWords: new Set(), particles: [], target: null, spawnTimer: 0, nextId: 1,
     flash: 0, damageFlash: 0, damageCount: 0, lastLostHeart: null, lastDamage: 0, lossAnimationRemaining: 0, message: '', messageTimer: 0, elapsed: 0,
   }
 }
 
-export function startGame(mode, variant = 'classic') {
-  return { ...createGame(mode, variant), status: 'playing' }
+export function startGame(mode, variant = 'classic', level = 1) {
+  const game = createGame(mode, variant)
+  game.status = 'playing'
+  if (Number.isInteger(level) && level >= 1 && level <= LEVELS.length) {
+    game.level = level
+    game.startLevel = level
+  }
+  if (game.level >= 2 && GAME_MODES[variant].usesMana) unlockMana(game)
+  return game
 }
 
 function spawn(game) {
@@ -210,6 +217,7 @@ export function castFreeze(game) {
   if (!canFreeze(game)) return false
   game.mana -= FREEZE.cost
   game.freezeRemaining = FREEZE.duration
+  game.soundEvents.push('freeze')
   notify(game, '¡Congelación!')
   return true
 }
@@ -218,6 +226,7 @@ export function castShield(game) {
   if (!canShield(game)) return false
   game.mana -= SHIELD.cost
   game.shieldActive = true
+  game.soundEvents.push('shield')
   notify(game, '¡Escudo mágico activado!')
   return true
 }
@@ -228,6 +237,7 @@ export function castHeal(game) {
   game.lives = Math.min(game.maxLives, game.lives + 1)
   game.healFlash = .9
   game.healCooldownRemaining = HEAL.cooldown
+  game.soundEvents.push('heal')
   notify(game, '¡Has recuperado un corazón!')
   return true
 }
@@ -237,6 +247,7 @@ export function castStorm(game) {
   game.mana -= STORM.cost
   game.stormCooldownRemaining = STORM.cooldown
   game.stormFlash = STORM.flashDuration
+  game.soundEvents.push('storm')
   game.stormStrikes = []
 
   if (game.boss) {
@@ -273,6 +284,7 @@ function loseLife(game, amount = 1) {
   game.damageCount++
   game.lastLostHeart = game.lives
   game.lastDamage = lost
+  game.soundEvents.push(game.lives === 0 ? 'defeat' : 'damage')
   if (game.lives === 0) {
     game.status = 'lost'
     game.lossAnimationRemaining = LOSS_ANIMATION_DURATION
@@ -299,10 +311,12 @@ function recordTypo(game, enemy) {
       return
     }
     if (enemy.wordErrors >= MAX_WORD_ERRORS - 2) {
+      game.soundEvents.push('wrong')
       notify(game, `¡Cuidado! ${enemy.wordErrors}/${MAX_WORD_ERRORS} errores`)
       return
     }
   }
+  game.soundEvents.push('wrong')
   notify(game, '¡Inténtalo otra vez!')
 }
 
@@ -312,10 +326,12 @@ function takeImpact(game, message, calmMessage = message, damage = 1) {
     game.shieldActive = false
     game.shieldFlash = .65
     game.shieldCooldownRemaining = SHIELD.cooldown
+    game.soundEvents.push('shieldBlock')
   }
 
   const remainingDamage = damage - blocked
   if (game.mode === 'calm') {
+    if (!blocked) game.soundEvents.push('impact')
     notify(game, blocked ? '¡Escudo absorbió el impacto!' : calmMessage)
     return
   }
@@ -329,14 +345,17 @@ function takeImpact(game, message, calmMessage = message, damage = 1) {
 }
 
 function nextLevel(game) {
+  game.completedLevel = game.level
   game.stormSlowRemaining = 0
   if (game.level === LEVELS.length) {
     game.boss = null
     game.status = 'won'
+    game.soundEvents.push('victory')
     return
   }
 
   game.level++
+  game.soundEvents.push('levelUp')
   game.solved = 0
   game.enemies = []
   game.boss = null
@@ -361,6 +380,7 @@ function startBoss(game) {
     projectile: null, lastAttackWord: null,
     throwTimer: config.attack ? (game.mode === 'calm' ? config.attack.calmFirstDelay : config.attack.firstDelay) : null,
   }
+  game.soundEvents.push('bossArrival')
   notify(game, game.level === 5 ? '¡Cuatro palabras por hechizo!' : '¡Tres palabras por hechizo!')
 }
 
@@ -380,21 +400,38 @@ function completeBossWord(game) {
     if (boss.segment === config.combos.length) {
       boss.word = ''
       boss.defeatTimer = 1.8
+      game.completedLevel = game.level
+      game.soundEvents.push('bossDefeated')
+      if (boss.projectile) resolveProjectile(game)
       notify(game, config.defeatedMessage)
       return
     }
+    game.soundEvents.push('bossHit')
     notify(game, config.hitMessage)
   } else {
+    game.soundEvents.push('word')
     notify(game, `¡Carga ${boss.charge}/${config.wordsPerCombo}!`)
   }
   boss.word = config.combos[boss.segment][boss.charge]
+  if (boss.projectile?.waiting) {
+    boss.projectile.waiting = false
+    game.soundEvents.push(boss.projectile.kind === 'fireball' ? 'fireballThrow' : 'rockThrow')
+    notify(game, config.attack.launchMessage)
+  }
+}
+
+function currentTypingTarget(game) {
+  const boss = game.boss
+  if (boss?.projectile && !boss.projectile.waiting) return boss.projectile
+  if (boss?.word) return boss
+  return game.enemies.find(enemy => enemy.id === game.target)
 }
 
 export function typeLetter(game, letter) {
   if (game.status !== 'playing' || game.boss?.defeatTimer > 0) return false
   letter = letter.toLocaleLowerCase('es').normalize('NFC')
   if (!/^\p{L}$/u.test(letter)) return false
-  let enemy = game.boss?.projectile || game.boss || game.enemies.find(item => item.id === game.target)
+  let enemy = currentTypingTarget(game)
   if (!enemy) {
     enemy = game.enemies.filter(item => item.word[0] === letter).sort((a, b) => a.x - b.x)[0]
     // A wrong first letter selects the nearest creature in advanced adventure,
@@ -416,8 +453,11 @@ export function typeLetter(game, letter) {
     game.bestCombo = Math.max(game.bestCombo, game.combo)
     game.score += enemy.word.length * 10 + Math.max(0, game.combo - 1) * 5
     game.totalSolved++
+    const previousMana = game.mana
     rechargeMana(game)
+    const manaFilled = previousMana !== null && previousMana < MANA_MAX && game.mana === MANA_MAX
     if (game.boss?.projectile === enemy) {
+      game.soundEvents.push('projectileDestroyed')
       burst(game, enemy)
       game.score += 25
       game.flash = .25
@@ -426,6 +466,7 @@ export function typeLetter(game, letter) {
     } else if (game.boss) {
       completeBossWord(game)
     } else {
+      game.soundEvents.push('word')
       game.solved++
       game.enemies = game.enemies.filter(item => item !== enemy)
       game.target = null
@@ -437,17 +478,20 @@ export function typeLetter(game, letter) {
         else nextLevel(game)
       }
     }
+    if (manaFilled) game.soundEvents.push('manaFull')
+  } else {
+    game.soundEvents.push('correct')
   }
   return true
 }
 
 export function releaseTarget(game) {
-  const enemy = game.boss?.projectile || game.boss || game.enemies.find(item => item.id === game.target)
+  const enemy = currentTypingTarget(game)
   if (enemy) enemy.typed = 0
   game.target = null
 }
 
-function launchProjectile(game) {
+function prepareProjectile(game) {
   const boss = game.boss
   const config = BOSSES[boss.level].attack
   const available = config.words.filter(word => word !== boss.lastAttackWord && word !== boss.word)
@@ -458,9 +502,11 @@ function launchProjectile(game) {
   boss.lastAttackWord = word
   boss.projectile = {
     kind: config.kind, word, typed: 0, wordErrors: 0, duration, remaining: duration,
+    waiting: boss.typed > 0,
     startX: x, startY: y, x, y,
   }
-  notify(game, config.launchMessage)
+  game.soundEvents.push(boss.projectile.waiting ? 'attackReady' : config.kind === 'fireball' ? 'fireballThrow' : 'rockThrow')
+  notify(game, boss.projectile.waiting ? '¡Ataque preparado! Termina tu palabra' : config.launchMessage)
 }
 
 function resolveProjectile(game) {
@@ -476,13 +522,20 @@ function advanceProjectile(game, dt) {
   if (!boss.projectile) {
     boss.throwTimer -= dt
     if (boss.throwTimer <= 0) {
-      launchProjectile(game)
+      prepareProjectile(game)
       return true
     }
     return false
   }
 
   const projectile = boss.projectile
+  if (projectile.waiting) {
+    // The boss continues advancing while the player finishes the active word.
+    // Keep the projectile at the boss's attack origin until its flight starts.
+    projectile.startX = projectile.x = boss.x + config.offsetX
+    projectile.startY = projectile.y = boss.y + config.offsetY
+    return false
+  }
   const previousSecond = Math.ceil(projectile.remaining)
   projectile.remaining = Math.max(0, projectile.remaining - dt)
   const progress = 1 - projectile.remaining / projectile.duration
@@ -572,6 +625,15 @@ export function advance(game, dt) {
   if (game.boss) changed = advanceBoss(game, dt, movementDt) || changed
   else changed = advanceEnemies(game, movementDt) || changed
 
+  const cooldownFinished = (previousShieldCooldown > 0 && game.shieldCooldownRemaining === 0) ||
+    (previousHealCooldown > 0 && game.healCooldownRemaining === 0) ||
+    (previousStormCooldown > 0 && game.stormCooldownRemaining === 0) ||
+    (previousFreeze > 0 && game.freezeRemaining === 0)
+  if (cooldownFinished && game.status === 'playing') {
+    game.soundEvents.push('powerReady')
+    changed = true
+  }
+
   for (const p of game.particles) {
     p.x += p.vx * dt
     p.y += p.vy * dt
@@ -611,12 +673,13 @@ function advanceEnemies(game, dt) {
 }
 
 export function snapshot(game) {
+  const target = currentTypingTarget(game)
   return {
-    status: game.status, mode: game.mode, variant: game.variant, level: game.level, score: game.score, mana: game.mana, freezeRemaining: game.freezeRemaining, shieldActive: game.shieldActive, shieldCooldownRemaining: game.shieldCooldownRemaining,
+    status: game.status, mode: game.mode, variant: game.variant, level: game.level, startLevel: game.startLevel, completedLevel: game.completedLevel, score: game.score, mana: game.mana, freezeRemaining: game.freezeRemaining, shieldActive: game.shieldActive, shieldCooldownRemaining: game.shieldCooldownRemaining,
     lives: game.lives, maxLives: game.maxLives, damageFlash: game.damageFlash, damageCount: game.damageCount, lastLostHeart: game.lastLostHeart, lastDamage: game.lastDamage, lossAnimationRemaining: game.lossAnimationRemaining, healCooldownRemaining: game.healCooldownRemaining, stormCooldownRemaining: game.stormCooldownRemaining, enemyCount: game.enemies.length, solved: game.solved, totalSolved: game.totalSolved,
     combo: game.combo, bestCombo: game.bestCombo, message: game.messageTimer ? game.message : '',
     correct: game.correct, errors: game.errors,
     boss: game.boss && { ...game.boss, projectile: game.boss.projectile && { ...game.boss.projectile } },
-    target: game.boss?.projectile ? { ...game.boss.projectile } : game.boss?.word ? { ...game.boss } : game.enemies.find(enemy => enemy.id === game.target),
+    target: target && { ...target },
   }
 }
