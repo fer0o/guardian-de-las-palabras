@@ -4,6 +4,9 @@ import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, 
 import { draw, FREEZE_SLOT, SHIELD_SLOT, HEAL_SLOT, STORM_SLOT } from './art'
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes'
 import { MANA_MAX } from './mana'
+import { loadProgress, saveCompletion, completedLevel, unlockedLevel } from './progress'
+import { loadLeaderboard, leaderboardFor, leaderboardCategories, saveScore, MAX_PLAYER_NAME, playerName } from './leaderboard'
+import { createGameAudio, loadSoundPreference, saveSoundPreference } from './audio'
 import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers'
 import './style.css'
 
@@ -17,6 +20,9 @@ function Icon({ name, size = 20 }) {
     pause: <><path d="M9 5v14M15 5v14" /></>,
     play: <path d="m8 5 12 7-12 7Z" />,
     restart: <><path d="M3 11a9 9 0 1 1 2 6M3 4v7h7" /></>,
+    lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+    volume: <><path d="M3 9h4l5-4v14l-5-4H3Z" /><path d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /></>,
+    mute: <><path d="M3 9h4l5-4v14l-5-4H3Z" /><path d="m16 9 6 6m0-6-6 6" /></>,
     shield: <><path d="M12 2 3.5 6v6.3c0 5 5.5 8.4 8.5 9.7 3-1.3 8.5-4.7 8.5-9.7V6Z" /><path d="m8 12 3 3 5-6" /></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
@@ -63,6 +69,133 @@ function CanvasPowerButton({ slot, label, disabled, onActivate }) {
   )
 }
 
+function LevelSelector({ selected, unlocked, completed, onSelect }) {
+  return (
+    <>
+      <div className="level-selection-heading">
+        <span className="selection-label">NIVEL DE INICIO</span>
+        <span>{completed}/{LEVELS.length} completados</span>
+      </div>
+      <div className="level-options" role="group" aria-label="Niveles desbloqueados">
+        {LEVELS.map((_, index) => {
+          const level = index + 1
+          const locked = level > unlocked
+          const done = level <= completed
+          return (
+            <button key={level} disabled={locked} aria-pressed={selected === level}
+              aria-label={`Nivel ${level}, ${locked ? 'bloqueado' : done ? 'completado' : 'disponible'}`}
+              className={`level-option${selected === level ? ' selected' : ''}${done ? ' completed' : ''}`}
+              onClick={() => onSelect(level)}>
+              <strong>{level}</strong>
+              <small>{locked ? <Icon name="lock" size={13} /> : done ? '✓ Hecho' : 'Disponible'}</small>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function leaderboardLabel(category) {
+  return `${GAME_MODES[category.variant].label} · ${category.mode === 'calm' ? 'Tranquilo' : 'Aventura'} · Desde nivel ${category.startLevel}`
+}
+
+function LeaderboardTable({ ranking, highlightId }) {
+  return (
+    <div className="leaderboard-table-wrap">
+      <table className="leaderboard-table">
+        <caption className="sr-only">Los diez mejores récords de esta categoría</caption>
+        <thead><tr><th>#</th><th>Nombre</th><th>Puntos</th><th>Combo</th></tr></thead>
+        <tbody>
+          {ranking.length ? ranking.map((entry, index) => (
+            <tr key={entry.id} className={entry.id === highlightId ? 'new-record' : ''}>
+              <td>{index + 1}</td><td>{entry.name}</td><td>{entry.score.toLocaleString('es-MX')}</td><td>x{entry.bestCombo}</td>
+            </tr>
+          )) : <tr><td colSpan={4} className="empty-records">¡Deja tu primer récord!</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function MenuLeaderboard({ records, variant, mode, startLevel, onSelectCategory }) {
+  const categories = leaderboardCategories(records)
+  const [selectedKey, setSelectedKey] = useState(() => categories[0]?.key ?? '')
+  const selected = categories.find(item => item.key === selectedKey) || categories[0] || { variant, mode, startLevel }
+  return (
+    <section className="leaderboard menu-leaderboard" aria-label="Tabla de récords">
+      <div className="leaderboard-heading">
+        <Icon name="star" size={23} />
+        <div><h3>Tabla de récords</h3><small>Los mejores guardianes</small></div>
+      </div>
+      {categories.length ? (
+        <label className="leaderboard-category">
+          <span>Categoría</span>
+          <select value={selected.key} onChange={event => { setSelectedKey(event.target.value); onSelectCategory() }}>
+            {categories.map(item => <option key={item.key} value={item.key}>{leaderboardLabel(item)}</option>)}
+          </select>
+        </label>
+      ) : <p className="leaderboard-empty-hint">Completa una partida y registra tu nombre para aparecer aquí.</p>}
+      <LeaderboardTable ranking={leaderboardFor(records, selected)} />
+    </section>
+  )
+}
+
+function ResultModal({ view, records, onRecordsChange, onReplay, onMenu }) {
+  const [name, setName] = useState('')
+  const [saved, setSaved] = useState(null)
+  const savedRef = useRef(false)
+  const won = view.status === 'won'
+  const accuracy = view.correct + view.errors ? Math.round(view.correct / (view.correct + view.errors) * 100) : 100
+  const ranking = leaderboardFor(records, view)
+  const savedRank = saved ? ranking.findIndex(entry => entry.id === saved.entry.id) + 1 : 0
+
+  function submitScore(event) {
+    event.preventDefault()
+    if (savedRef.current) return
+    const result = saveScore(records, view, name)
+    if (!result) return
+    savedRef.current = true
+    setSaved(result)
+    onRecordsChange(result.records)
+  }
+
+  return (
+    <div className={`modal results-modal ${won ? 'victory-modal' : 'defeat-modal'}`}>
+      <div className="result-summary">
+        <div className="modal-symbol">{won ? <span className="victory-medal">★</span> : '♥'}</div>
+        {won && <div className="victory-caption">¡AVENTURA COMPLETADA!</div>}
+        <h2>{won ? '¡Maestro de las palabras!' : '¡Buen intento, guardián!'}</h2>
+        <p>{won ? '¡Has derrotado al Dragón de las Runas y protegido el castillo!' : 'Cada aventura te ayuda a escribir mejor. ¡Puedes volver a intentarlo!'}</p>
+        <div className="results result-stats">
+          <div><strong>{view.score.toLocaleString('es-MX')}</strong><span>Puntos</span></div>
+          <div><strong>x{view.bestCombo}</strong><span>Mejor combo</span></div>
+          <div><strong>{view.totalSolved}</strong><span>Palabras</span></div>
+          <div><strong>{accuracy}%</strong><span>Precisión</span></div>
+        </div>
+        <button className="primary" onClick={onReplay}><Icon name="restart" size={19} /> {won ? 'Jugar de nuevo' : `Reintentar nivel ${view.level}`}</button>
+        <button className="text-button menu-button" onClick={onMenu}>Volver al inicio</button>
+      </div>
+      <section className="leaderboard" aria-label="Tabla de récords">
+        <div className="leaderboard-heading">
+          <Icon name="star" size={21} />
+          <div><h3>Tabla de récords</h3><small>{leaderboardLabel(view)}</small></div>
+        </div>
+        {!saved ? (
+          <form className="record-form" onSubmit={submitScore}>
+            <label htmlFor="player-name">Escribe tu nombre</label>
+            <div className="record-entry">
+              <input id="player-name" value={name} onChange={event => setName(event.target.value)} maxLength={MAX_PLAYER_NAME} placeholder="Tu nombre" autoComplete="off" required />
+              <button type="submit" disabled={!playerName(name)}>Guardar</button>
+            </div>
+          </form>
+        ) : <div className="record-feedback" role="status">{savedRank ? `¡${saved.entry.name}! Puesto ${savedRank} en el ranking` : 'Tu marca quedó fuera del top 10'}{!saved.persisted && <small>Guardado durante esta sesión</small>}</div>}
+        <LeaderboardTable ranking={ranking} highlightId={saved?.entry.id} />
+      </section>
+    </div>
+  )
+}
+
 function App() {
   const game = useRef(createGame())
   const canvas = useRef(null)
@@ -71,7 +204,23 @@ function App() {
   const [view, setView] = useState(() => snapshot(game.current))
   const [mode, setMode] = useState('normal')
   const [variant, setVariant] = useState('classic')
-  const sync = () => setView(snapshot(game.current))
+  const [soundEnabled, setSoundEnabled] = useState(loadSoundPreference)
+  const audio = useRef(null)
+  if (!audio.current) audio.current = createGameAudio(soundEnabled)
+  const [records, setRecords] = useState(loadLeaderboard)
+  const [progress, setProgress] = useState(loadProgress)
+  const progressRef = useRef(progress)
+  const [selectedLevel, setSelectedLevel] = useState(() => unlockedLevel(progress, 'classic', 'normal'))
+  const sync = () => {
+    const current = game.current
+    audio.current.playBatch(current.soundEvents.splice(0))
+    if (current.completedLevel > completedLevel(progressRef.current, current.variant, current.mode)) {
+      const saved = saveCompletion(progressRef.current, current.variant, current.mode, current.completedLevel)
+      progressRef.current = saved
+      setProgress(saved)
+    }
+    setView(snapshot(current))
+  }
   const focusKeyboard = () => requestAnimationFrame(() => keyboard.current?.focus())
 
   useEffect(() => {
@@ -96,16 +245,35 @@ function App() {
     return () => {
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange', onVisibility)
+      audio.current.close()
     }
   }, [])
 
-  function begin() {
-    game.current = startGame(mode, variant)
+  function begin(level = selectedLevel) {
+    const available = unlockedLevel(progressRef.current, variant, mode)
+    const startLevel = Math.max(1, Math.min(available, level))
+    game.current = startGame(mode, variant, startLevel)
+    audio.current.unlock()
+    audio.current.play('menu')
     sync()
     focusKeyboard()
   }
 
+  function selectVariant(value) {
+    audio.current.play('menu')
+    setVariant(value)
+    setSelectedLevel(unlockedLevel(progressRef.current, value, mode))
+  }
+
+  function selectDifficulty(value) {
+    audio.current.play('menu')
+    setMode(value)
+    setSelectedLevel(unlockedLevel(progressRef.current, variant, value))
+  }
+
   function returnToMenu() {
+    audio.current.play('menu')
+    setSelectedLevel(unlockedLevel(progressRef.current, variant, mode))
     game.current = createGame(mode, variant)
     sync()
   }
@@ -115,8 +283,10 @@ function App() {
     if (current.status === 'playing') current.status = 'paused'
     else if (current.status === 'paused') {
       current.status = 'playing'
+      audio.current.unlock()
       focusKeyboard()
     }
+    audio.current.play('menu')
     sync()
   }
 
@@ -127,6 +297,14 @@ function App() {
     let changed = false
     for (const letter of letters) changed = typeLetter(game.current, letter) || changed
     if (changed) sync()
+  }
+
+  function toggleSound() {
+    const enabled = !soundEnabled
+    audio.current.setEnabled(enabled)
+    saveSoundPreference(enabled)
+    setSoundEnabled(enabled)
+    if (game.current.status === 'playing') focusKeyboard()
   }
 
   function activatePower(cast) {
@@ -157,15 +335,20 @@ function App() {
   const playing = view.status === 'playing'
   const losing = view.status === 'lost' && view.lossAnimationRemaining > 0
   const bossConfig = view.boss ? BOSSES[view.boss.level] : null
-  const incomingProjectile = view.boss?.projectile
+  const preparedProjectile = view.boss?.projectile?.waiting
+  const incomingProjectile = preparedProjectile ? null : view.boss?.projectile
   const wordErrors = view.target?.wordErrors ?? 0
-  const accuracy = view.correct + view.errors ? Math.round(view.correct / (view.correct + view.errors) * 100) : 100
-
   return (
     <main className="app">
       <header className="topbar">
         <div className="brand"><span className="brand-icon">✦</span><span>Guardián <span className="brand-soft">de las palabras</span></span></div>
-        <span className="tag"><span className="dot" /> Aventura de mecanografía</span>
+        <div className="topbar-actions">
+          <span className="tag"><span className="dot" /> Aventura de mecanografía</span>
+          <button className="sound-button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label={soundEnabled ? 'Silenciar sonido' : 'Activar sonido'} title={soundEnabled ? 'Silenciar sonido' : 'Activar sonido'}>
+            <Icon name={soundEnabled ? 'volume' : 'mute'} size={19} />
+            <span>Sonido</span>
+          </button>
+        </div>
       </header>
 
       <section className="intro">
@@ -194,7 +377,7 @@ function App() {
           </div>
           <button className="pause-button" onClick={togglePause} disabled={!playing && !paused} aria-label={paused ? 'Continuar' : 'Pausar'} title={paused ? 'Continuar (Esc)' : 'Pausar (Esc)'}><Icon name={paused ? 'play' : 'pause'} size={20} /></button>
         </div>
-        <div className={ready ? "arena ready-arena" : view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
+        <div className={finished && !losing ? "arena results-arena" : ready ? "arena ready-arena" : view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
           <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Castillo, bosque y criaturas mágicas" />
           {view.mana !== null && <span className="sr-only" role="meter" aria-label="Maná" aria-valuemin={0} aria-valuemax={MANA_MAX} aria-valuenow={view.mana}>{view.mana} de {MANA_MAX}</span>}
           {view.mana !== null && playing && (
@@ -232,40 +415,57 @@ function App() {
           {view.boss && view.status !== 'lost' && <BossPanel boss={view.boss} />}
           {!playing && !losing && (
             <div className={view.status === 'lost' ? "overlay defeat-overlay" : "overlay"}>
-              <div className={view.status === 'won' ? "modal victory-modal" : view.status === 'lost' ? "modal defeat-modal" : ready ? "modal selection-modal" : "modal"}>
-                <div className="modal-symbol">{view.status === 'won' ? <span className="victory-medal">★</span> : finished ? '♥' : '✦'}</div>
-                {view.status === 'won' && <div className="victory-caption">¡AVENTURA COMPLETADA!</div>}
-                <h2>{ready ? '¡Hola, pequeño mago!' : paused ? 'Un pequeño descanso' : view.status === 'won' ? '¡Maestro de las palabras!' : '¡Buen intento, guardián!'}</h2>
-                <p>{ready ? 'Las criaturas del bosque se acercan. Escribe las palabras sobre ellas para lanzar tus hechizos.' : paused ? 'Tu aventura te espera.' : view.status === 'won' ? '¡Has derrotado al Dragón de las Runas y protegido el castillo! Tu magia ha llegado al máximo nivel.' : 'Cada aventura te ayuda a escribir mejor. ¡Puedes volver a intentarlo!'}</p>
+              {finished ? (
+                <ResultModal
+                  view={view}
+                  records={records}
+                  onRecordsChange={setRecords}
+                  onReplay={() => begin(view.status === 'lost' ? view.level : view.startLevel)}
+                  onMenu={returnToMenu}
+                />
+              ) : (
+              <div className={ready ? "modal selection-modal menu-with-records" : "modal"}>
+                <div className="menu-setup">
+                <div className="modal-symbol">✦</div>
+                <h2>{ready ? '¡Hola, pequeño mago!' : 'Un pequeño descanso'}</h2>
+                <p>{ready ? 'Las criaturas del bosque se acercan. Escribe las palabras sobre ellas para lanzar tus hechizos.' : 'Tu aventura te espera.'}</p>
                 {ready && (
                   <div className="game-selection">
                     <span className="selection-label">MODALIDAD</span>
                     <div className="mode-options" aria-label="Modalidad">
                       {Object.entries(GAME_MODES).map(([key, config]) => (
-                        <button key={key} aria-pressed={variant === key} className={variant === key ? 'selected' : ''} onClick={() => setVariant(key)}>
+                        <button key={key} aria-pressed={variant === key} className={variant === key ? 'selected' : ''} onClick={() => selectVariant(key)}>
                           <strong>{key === 'classic' ? '⚔ ' : '✧ '}{config.label}</strong><span>{config.description}</span>
                         </button>
                       ))}
                     </div>
                     <span className="selection-label">DIFICULTAD</span>
                     <div className="mode-options" aria-label="Dificultad">
-                      <button aria-pressed={mode === 'calm'} className={mode === 'calm' ? 'selected' : ''} onClick={() => setMode('calm')}><strong>🌱 Tranquilo</strong><span>Sin perder vidas</span></button>
-                      <button aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'selected' : ''} onClick={() => setMode('normal')}><strong>⚡ Aventura</strong><span>Protege el castillo</span></button>
+                      <button aria-pressed={mode === 'calm'} className={mode === 'calm' ? 'selected' : ''} onClick={() => selectDifficulty('calm')}><strong>🌱 Tranquilo</strong><span>Sin perder vidas</span></button>
+                      <button aria-pressed={mode === 'normal'} className={mode === 'normal' ? 'selected' : ''} onClick={() => selectDifficulty('normal')}><strong>⚡ Aventura</strong><span>Protege el castillo</span></button>
                     </div>
+                    <LevelSelector
+                      selected={selectedLevel}
+                      unlocked={unlockedLevel(progress, variant, mode)}
+                      completed={completedLevel(progress, variant, mode)}
+                      onSelect={level => { setSelectedLevel(level); audio.current.play('menu') }}
+                    />
                   </div>
                 )}
-                {finished && <div className="results"><div><strong>{view.score}</strong><span>Puntos</span></div><div><strong>{view.totalSolved}</strong><span>Palabras</span></div><div><strong>{accuracy}%</strong><span>Precisión</span></div></div>}
-                <button className="primary" onClick={paused ? togglePause : begin}><Icon name={finished ? 'restart' : 'play'} size={19} /> {ready ? 'Comenzar aventura' : paused ? 'Continuar aventura' : 'Jugar de nuevo'}</button>
-                {paused && <button className="text-button" onClick={begin}>Reiniciar partida</button>}
-                {(paused || finished) && <button className="text-button menu-button" onClick={returnToMenu}>Volver al inicio</button>}
+                <button className="primary" onClick={paused ? togglePause : () => begin()}><Icon name="play" size={19} /> {ready ? `Comenzar nivel ${selectedLevel}` : 'Continuar aventura'}</button>
+                {paused && <button className="text-button" onClick={() => begin(view.level)}>Reiniciar nivel</button>}
+                {paused && <button className="text-button menu-button" onClick={returnToMenu}>Volver al inicio</button>}
+                </div>
+                {ready && <MenuLeaderboard records={records} variant={variant} mode={mode} startLevel={selectedLevel} onSelectCategory={() => audio.current.play('menu')} />}
               </div>
+              )}
             </div>
           )}
           {losing && <span className="sr-only" role="status">El guardián necesita descansar</span>}
           {playing && view.message && <div className="toast" role="status">{view.message}</div>}
         </div>
         <div className={incomingProjectile ? `typing-area projectile-warning ${incomingProjectile.kind}` : "typing-area"}>
-          <div className="keyboard-label"><span className="keyboard-icon"><Icon name="keyboard" size={23} /></span><div><strong>{incomingProjectile ? (incomingProjectile.kind === 'fireball' ? '¡Apaga la bola de fuego!' : '¡Destruye la roca!') : view.boss ? 'Carga tu hechizo' : view.target ? 'Sigue escribiendo' : 'Escribe una palabra'}</strong><small>{incomingProjectile ? `Quedan ${Math.ceil(incomingProjectile.remaining)} segundos` : view.boss ? `${bossConfig.wordsPerCombo} palabras por hechizo` : 'Usa tu teclado para lanzar hechizos'}</small></div></div>
+          <div className="keyboard-label"><span className="keyboard-icon"><Icon name="keyboard" size={23} /></span><div><strong>{incomingProjectile ? (incomingProjectile.kind === 'fireball' ? '¡Apaga la bola de fuego!' : '¡Destruye la roca!') : preparedProjectile ? 'Termina tu palabra' : view.boss ? 'Carga tu hechizo' : view.target ? 'Sigue escribiendo' : 'Escribe una palabra'}</strong><small>{incomingProjectile ? `Quedan ${Math.ceil(incomingProjectile.remaining)} segundos` : preparedProjectile ? 'Después destruirás el proyectil' : view.boss ? `${bossConfig.wordsPerCombo} palabras por hechizo` : 'Usa tu teclado para lanzar hechizos'}</small></div></div>
           <div className="input-wrap">
             <input ref={keyboard} onChange={e => handleText(e.currentTarget)} onCompositionStart={() => { composing.current = true }} onCompositionEnd={e => { composing.current = false; handleText(e.currentTarget) }} onKeyDown={e => {
               if (e.key === 'Backspace') { e.preventDefault(); releaseTarget(game.current); sync() }

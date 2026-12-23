@@ -222,7 +222,7 @@ function drawGolem(ctx, boss, time, frozen) {
   ctx.restore()
 
   drawBossSpell(ctx, boss, x, y - 92)
-  drawBossWord(ctx, boss, x, y - 223, !boss.projectile)
+  drawBossWord(ctx, boss, x, y - 223, (!boss.projectile || boss.projectile.waiting))
 }
 
 function drawRock(ctx, rock, time, frozen) {
@@ -276,6 +276,7 @@ function drawFireball(ctx, projectile, time, frozen) {
 }
 
 function drawProjectileWord(ctx, projectile, x, y) {
+  ctx.save()
   ctx.font = 'bold 25px monospace'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
@@ -284,7 +285,7 @@ function drawProjectileWord(ctx, projectile, x, y) {
   const left = x - width / 2
   const labelY = y + 32
   const urgent = projectile.remaining <= 3 || projectile.wordErrors >= 3
-  const accent = urgent ? '#f19184' : projectile.kind === 'fireball' ? '#ffad76' : '#f7d297'
+  const accent = projectile.waiting ? '#818aa9' : urgent ? '#f19184' : projectile.kind === 'fireball' ? '#ffad76' : '#f7d297'
   rect(ctx, accent, x - boxWidth / 2, labelY, boxWidth, 40)
   rect(ctx, '#252c3f', x - boxWidth / 2 + 2, labelY + 2, boxWidth - 4, 36)
   const typed = projectile.word.slice(0, projectile.typed)
@@ -292,8 +293,16 @@ function drawProjectileWord(ctx, projectile, x, y) {
   ctx.fillText(typed, left, labelY + 17)
   ctx.fillStyle = '#fff7dd'
   ctx.fillText(projectile.word.slice(projectile.typed), left + ctx.measureText(typed).width, labelY + 17)
-  rect(ctx, '#515365', x - boxWidth / 2 + 5, labelY + 32, boxWidth - 10, 4)
-  rect(ctx, accent, x - boxWidth / 2 + 5, labelY + 32, (boxWidth - 10) * projectile.remaining / projectile.duration, 4)
+  if (projectile.waiting) {
+    ctx.font = 'bold 10px monospace'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#b3bad2'
+    ctx.fillText('SIGUIENTE', x, labelY + 31)
+  } else {
+    rect(ctx, '#515365', x - boxWidth / 2 + 5, labelY + 32, boxWidth - 10, 4)
+    rect(ctx, accent, x - boxWidth / 2 + 5, labelY + 32, (boxWidth - 10) * projectile.remaining / projectile.duration, 4)
+  }
+  ctx.restore()
 }
 
 const dragonPalettes = [
@@ -392,7 +401,7 @@ function drawDragon(ctx, boss, time, frozen) {
   ctx.restore()
 
   drawBossSpell(ctx, boss, x, y - 75)
-  drawBossWord(ctx, boss, x, y - 215, !boss.projectile)
+  drawBossWord(ctx, boss, x, y - 215, (!boss.projectile || boss.projectile.waiting))
 }
 
 function drawBossSpell(ctx, boss, x, y) {
