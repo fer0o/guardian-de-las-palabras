@@ -1,4 +1,7 @@
+import { createMusicPlayer, musicTrackFor } from './music.js'
+
 const SOUND_KEY = 'guardian-de-las-palabras:sound'
+const MUSIC_KEY = 'guardian-de-las-palabras:music'
 const MASTER_VOLUME = .35
 
 export function loadSoundPreference() {
@@ -14,6 +17,22 @@ export function saveSoundPreference(enabled) {
     globalThis.localStorage.setItem(SOUND_KEY, enabled ? 'on' : 'off')
   } catch {
     // Sound remains configurable for the current session.
+  }
+}
+
+export function loadMusicPreference() {
+  try {
+    return globalThis.localStorage.getItem(MUSIC_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function saveMusicPreference(enabled) {
+  try {
+    globalThis.localStorage.setItem(MUSIC_KEY, enabled ? 'on' : 'off')
+  } catch {
+    // Music remains configurable for the current session.
   }
 }
 
@@ -131,8 +150,10 @@ const EFFECTS = {
   ],
 }
 
-export function createGameAudio(initialEnabled = true) {
+export function createGameAudio(initialEnabled = true, initialMusicEnabled = true) {
   let enabled = initialEnabled
+  let musicEnabled = initialMusicEnabled
+  let music = null
   let context = null
   let master = null
   const lastPlayed = new Map()
@@ -212,14 +233,38 @@ export function createGameAudio(initialEnabled = true) {
       master.gain.setValueAtTime(enabled ? MASTER_VOLUME : 0, context.currentTime)
     }
     if (enabled) unlock()
+    else music?.stop()
+  }
+
+  function setMusicEnabled(value) {
+    musicEnabled = value
+    if (!musicEnabled) music?.stop()
+    else if (enabled) unlock()
+  }
+
+  function updateMusic(game) {
+    const track = enabled && musicEnabled ? musicTrackFor(game) : null
+    if (!track) {
+      music?.stop()
+      return
+    }
+    if (!context || context.state !== 'running') return
+    try {
+      if (!music) music = createMusicPlayer(context, master)
+      music.update(track)
+    } catch {
+      // Music playback must never interrupt the game loop.
+    }
   }
 
   function close() {
+    music?.stop()
+    music = null
     if (context && context.state !== 'closed') context.close().catch(() => {})
     context = null
     master = null
     lastPlayed.clear()
   }
 
-  return { play, playBatch, unlock, setEnabled, close }
+  return { play, playBatch, unlock, setEnabled, setMusicEnabled, updateMusic, close }
 }

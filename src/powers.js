@@ -54,7 +54,7 @@ export const STORM = {
 }
 
 export function canStorm(game) {
-  const hasTargets = game.boss || (game.enemies?.length ?? game.enemyCount) > 0
+  const hasTargets = game.boss || game.waveProjectile || (game.enemies?.length ?? game.enemyCount) > 0
   return game.status === 'playing' &&
     game.level >= STORM.unlockLevel &&
     game.mana !== null &&
