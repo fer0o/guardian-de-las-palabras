@@ -2,7 +2,7 @@ import { enemyKindsForLevel } from './enemies.js'
 import { ABILITIES, WAVE_ATTACKS, abilityFor, enemySpeedMultiplier } from './enemyAbilities.js'
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes.js'
 import { MANA_MAX, unlockMana, rechargeMana } from './mana.js'
-import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
+import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm, powerTutorialForLevel } from './powers.js'
 
 export const DAMAGE_FLASH_DURATION = .55
 export const LOSS_ANIMATION_DURATION = 1.8
@@ -166,8 +166,18 @@ export function startGame(mode, variant = 'classic', level = 1) {
     game.level = level
     game.startLevel = level
   }
-  if (game.level >= 2 && GAME_MODES[variant].usesMana) unlockMana(game)
+  if (game.level >= FREEZE.unlockLevel && GAME_MODES[variant].usesMana) unlockMana(game)
+  if (GAME_MODES[variant].usesMana && powerTutorialForLevel(game.level)) game.status = 'tutorial'
   return game
+}
+
+export function finishTutorial(game) {
+  if (game.status !== 'tutorial') return false
+  game.status = 'playing'
+  game.spawnTimer = Math.max(game.spawnTimer, 1.5)
+  notify(game, `¡Nivel ${game.level}!`)
+  game.soundEvents.push('menu')
+  return true
 }
 
 function reservedWords(game) {
@@ -437,11 +447,9 @@ function nextLevel(game) {
   game.target = null
   game.seenWords.clear()
   game.spawnTimer = 2
-  if (game.level === 2 && GAME_MODES[game.variant].usesMana) {
-    unlockMana(game)
-    notify(game, '¡Nivel 2! 1 congela · 2 protege')
-  } else if (game.level === HEAL.unlockLevel && GAME_MODES[game.variant].usesMana) {
-    notify(game, '¡Nivel 3! 3 cura · 4 tormenta')
+  if (GAME_MODES[game.variant].usesMana && powerTutorialForLevel(game.level)) {
+    if (game.level === FREEZE.unlockLevel) unlockMana(game)
+    game.status = 'tutorial'
   } else {
     notify(game, `¡Nivel ${game.level}!`)
   }

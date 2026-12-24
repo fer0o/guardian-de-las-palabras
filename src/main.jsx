@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, advance, typeLetter, releaseTarget, castFreeze, castShield, castHeal, castStorm, snapshot } from './game'
+import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, finishTutorial, advance, typeLetter, releaseTarget, castFreeze, castShield, castHeal, castStorm, snapshot } from './game'
 import { getScene } from './scenes/index'
 import { draw, FREEZE_SLOT, SHIELD_SLOT, HEAL_SLOT, STORM_SLOT } from './art'
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes'
-import { MANA_MAX } from './mana'
+import { MANA_MAX, MANA_PER_WORD, MANA_STREAK_BONUS, MANA_STREAK_THRESHOLD } from './mana'
 import { loadProgress, saveCompletion, completedLevel, unlockedLevel } from './progress'
 import { loadLeaderboard, leaderboardFor, leaderboardCategories, saveScore, MAX_PLAYER_NAME, playerName } from './leaderboard'
 import { createGameAudio, loadSoundPreference, saveSoundPreference, loadMusicPreference, saveMusicPreference } from './audio'
-import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers'
+import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm, isPowerUnlocked, powerTutorialForLevel } from './powers'
 import './style.css'
 
 const POWER_KEYS = new Map([['1', castFreeze], ['2', castShield], ['3', castHeal], ['4', castStorm]])
@@ -199,6 +199,28 @@ function ResultModal({ view, records, onRecordsChange, onReplay, onMenu }) {
   )
 }
 
+function PowerTutorialCard({ tutorial, onContinue }) {
+  const { power, name, icon, description, key, timingLabel, timing, hint } = tutorial
+  return (
+    <div className="modal power-tutorial" role="dialog" aria-modal="true" aria-labelledby="power-tutorial-title">
+      <div className="tutorial-level">NIVEL {power.unlockLevel} · NUEVO PODER</div>
+      <div className="tutorial-icon" aria-hidden="true">{icon}</div>
+      <h2 id="power-tutorial-title">{name}</h2>
+      <p>{description}</p>
+      <div className="tutorial-stats">
+        <div><small>COSTE</small><strong>{power.cost} maná</strong></div>
+        <div><small>TECLA</small><kbd>{key}</kbd></div>
+        <div><small>{timingLabel.toUpperCase()}</small><strong>{timing}</strong></div>
+      </div>
+      {power === FREEZE && (
+        <p className="tutorial-mana">Cada palabra correcta recarga {MANA_PER_WORD} de maná. A partir de una racha de {MANA_STREAK_THRESHOLD}, ganas {MANA_STREAK_BONUS} extra. Máximo {MANA_MAX}.</p>
+      )}
+      <p className="tutorial-hint">{hint}</p>
+      <button className="primary" autoFocus onClick={onContinue}><Icon name="play" size={19} /> ¡Entendido!</button>
+    </div>
+  )
+}
+
 function App() {
   const game = useRef(createGame())
   const canvas = useRef(null)
@@ -261,6 +283,13 @@ function App() {
     game.current = startGame(mode, variant, startLevel)
     audio.current.unlock()
     audio.current.play('menu')
+    sync()
+    if (game.current.status === 'playing') focusKeyboard()
+  }
+
+  function continueTutorial() {
+    if (!finishTutorial(game.current)) return
+    audio.current.unlock()
     sync()
     focusKeyboard()
   }
@@ -345,6 +374,7 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const tutorial = view.status === 'tutorial' ? powerTutorialForLevel(view.level) : null
   const ready = view.status === 'ready'
   const paused = view.status === 'paused'
   const finished = ['won', 'lost'].includes(view.status)
@@ -399,10 +429,10 @@ function App() {
           </div>
           <button className="pause-button" onClick={togglePause} disabled={!playing && !paused} aria-label={paused ? 'Continuar' : 'Pausar'} title={paused ? 'Continuar (Esc)' : 'Pausar (Esc)'}><Icon name={paused ? 'play' : 'pause'} size={20} /></button>
         </div>
-        <div className={finished && !losing ? "arena results-arena" : ready ? "arena ready-arena" : view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
+        <div className={finished && !losing ? "arena results-arena" : ready ? "arena ready-arena" : tutorial ? "arena tutorial-arena" : view.boss?.level === 5 ? "arena boss-arena dragon-arena" : view.boss ? "arena boss-arena" : "arena"} onClick={() => playing && focusKeyboard()}>
           <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Castillo, bosque y criaturas mágicas" />
           {view.mana !== null && <span className="sr-only" role="meter" aria-label="Maná" aria-valuemin={0} aria-valuemax={MANA_MAX} aria-valuenow={view.mana}>{view.mana} de {MANA_MAX}</span>}
-          {view.mana !== null && playing && (
+          {isPowerUnlocked(view, FREEZE) && playing && (
             <>
               <CanvasPowerButton
                 slot={FREEZE_SLOT}
@@ -410,13 +440,15 @@ function App() {
                 disabled={!canFreeze(view)}
                 onActivate={() => activatePower(castFreeze)}
               />
-              <CanvasPowerButton
-                slot={SHIELD_SLOT}
-                label={view.shieldActive ? 'Escudo activo' : view.shieldCooldownRemaining > 0 ? `Escudo recargando, ${Math.ceil(view.shieldCooldownRemaining)} segundos` : `Activar escudo, ${SHIELD.cost} de maná, tecla 2`}
-                disabled={!canShield(view)}
-                onActivate={() => activatePower(castShield)}
-              />
-              {view.level >= HEAL.unlockLevel && (
+              {isPowerUnlocked(view, SHIELD) && (
+                <CanvasPowerButton
+                  slot={SHIELD_SLOT}
+                  label={view.shieldActive ? 'Escudo activo' : view.shieldCooldownRemaining > 0 ? `Escudo recargando, ${Math.ceil(view.shieldCooldownRemaining)} segundos` : `Activar escudo, ${SHIELD.cost} de maná, tecla 2`}
+                  disabled={!canShield(view)}
+                  onActivate={() => activatePower(castShield)}
+                />
+              )}
+              {isPowerUnlocked(view, HEAL) && (
                 <CanvasPowerButton
                   slot={HEAL_SLOT}
                   label={view.healCooldownRemaining > 0 ? `Curación recargando, ${Math.ceil(view.healCooldownRemaining)} segundos` : view.lives === view.maxLives ? `Curación, ${HEAL.cost} de maná, vidas completas` : `Recuperar una vida, ${HEAL.cost} de maná, tecla 3`}
@@ -424,7 +456,7 @@ function App() {
                   onActivate={() => activatePower(castHeal)}
                 />
               )}
-              {view.level >= STORM.unlockLevel && (
+              {isPowerUnlocked(view, STORM) && (
                 <CanvasPowerButton
                   slot={STORM_SLOT}
                   label={view.stormCooldownRemaining > 0 ? `Tormenta recargando, ${Math.ceil(view.stormCooldownRemaining)} segundos` : `Lanzar tormenta, ${STORM.cost} de maná, tecla 4`}
@@ -437,7 +469,7 @@ function App() {
           {view.boss && view.status !== 'lost' && <BossPanel boss={view.boss} />}
           {!playing && !losing && (
             <div className={view.status === 'lost' ? "overlay defeat-overlay" : "overlay"}>
-              {finished ? (
+              {tutorial ? <PowerTutorialCard tutorial={tutorial} onContinue={continueTutorial} /> : finished ? (
                 <ResultModal
                   view={view}
                   records={records}

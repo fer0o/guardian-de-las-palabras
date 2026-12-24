@@ -4,7 +4,7 @@ import { getScene } from './scenes/index.js'
 import { rect, polygon } from './scenes/shared.js'
 import { enemyType, FROZEN_ENEMY_COLORS } from './enemies.js'
 import { ABILITIES } from './enemyAbilities.js'
-import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
+import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm, isPowerUnlocked } from './powers.js'
 
 export const FREEZE_SLOT = { x: 250, y: 377, width: 150, height: 38 }
 export const SHIELD_SLOT = { x: 408, y: 377, width: 150, height: 38 }
@@ -596,7 +596,7 @@ function drawPowerSlot(ctx, slot, { active, available, icon, label, detail, key,
 }
 
 function drawPowers(ctx, game) {
-  if (game.mana === null) return
+  if (!isPowerUnlocked(game, FREEZE)) return
   const freezing = game.freezeRemaining > 0
   drawPowerSlot(ctx, FREEZE_SLOT, {
     active: freezing,
@@ -607,16 +607,18 @@ function drawPowers(ctx, game) {
     key: '1',
     progress: game.freezeRemaining / FREEZE.duration,
   })
-  drawPowerSlot(ctx, SHIELD_SLOT, {
-    active: game.shieldActive,
-    available: canShield(game),
-    icon: shieldIcon,
-    label: 'ESCUDO',
-    detail: game.shieldActive ? 'ACTIVO' : game.shieldCooldownRemaining > 0 ? `ESPERA ${Math.ceil(game.shieldCooldownRemaining)}s` : `${SHIELD.cost} MANÁ`,
-    key: '2',
-    progress: game.shieldActive ? 1 : game.shieldCooldownRemaining > 0 ? 1 - game.shieldCooldownRemaining / SHIELD.cooldown : 0,
-  })
-  if (game.level >= HEAL.unlockLevel) {
+  if (isPowerUnlocked(game, SHIELD)) {
+    drawPowerSlot(ctx, SHIELD_SLOT, {
+      active: game.shieldActive,
+      available: canShield(game),
+      icon: shieldIcon,
+      label: 'ESCUDO',
+      detail: game.shieldActive ? 'ACTIVO' : game.shieldCooldownRemaining > 0 ? `ESPERA ${Math.ceil(game.shieldCooldownRemaining)}s` : `${SHIELD.cost} MANÁ`,
+      key: '2',
+      progress: game.shieldActive ? 1 : game.shieldCooldownRemaining > 0 ? 1 - game.shieldCooldownRemaining / SHIELD.cooldown : 0,
+    })
+  }
+  if (isPowerUnlocked(game, HEAL)) {
     drawPowerSlot(ctx, HEAL_SLOT, {
       active: game.healFlash > 0,
       available: canHeal(game),
@@ -627,7 +629,7 @@ function drawPowers(ctx, game) {
       progress: game.healCooldownRemaining > 0 ? 1 - game.healCooldownRemaining / HEAL.cooldown : 0,
     })
   }
-  if (game.level >= STORM.unlockLevel) {
+  if (isPowerUnlocked(game, STORM)) {
     drawPowerSlot(ctx, STORM_SLOT, {
       active: game.stormFlash > 0,
       available: canStorm(game),

@@ -356,3 +356,23 @@ footer span { color: var(--gold); }
 @media (max-width: 680px) {
   .topbar-actions { gap: 6px; flex-shrink: 0; }
 }
+.power-tutorial { width: min(440px, 100%); padding: 18px 22px; border-color: #8ba9d2; box-shadow: 0 12px 45px #12182b99, 0 0 24px #84acdf33; }
+.tutorial-level { color: #b9d7ff; font-size: 10px; font-weight: 800; letter-spacing: 1.4px; margin-bottom: 8px; }
+.tutorial-icon { width: 56px; height: 56px; display: grid; place-items: center; margin: 0 auto; background: #374c72; color: #c9e8ff; border: 2px solid #91bbea; border-radius: 12px; font-size: 32px; box-shadow: 0 0 20px #80b8ef44; }
+.power-tutorial h2 { margin: 9px 0 5px; }
+.power-tutorial p { font-size: 13px; margin-bottom: 13px; }
+.tutorial-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 13px; }
+.tutorial-stats div { display: grid; place-items: center; gap: 5px; min-height: 53px; background: #30364e; border: 1px solid #535e81; padding: 5px 3px; border-radius: 7px; }
+.tutorial-stats small { color: #b9bdd4; font-size: 9px; font-weight: 750; letter-spacing: .7px; }
+.tutorial-stats strong, .tutorial-stats kbd { color: #c7e2ff; font-size: 14px; font-weight: 800; }
+.tutorial-stats kbd { border: 1px solid #91bbea; background: #25334d; padding: 2px 8px; border-radius: 4px; }
+.power-tutorial .tutorial-mana { color: #a6ceff; padding: 8px; background: #2f4160; border-radius: 6px; max-width: none; font-size: 12px; margin-bottom: 10px; }
+.power-tutorial .tutorial-hint { color: #babacb; font-size: 11px; max-width: none; }
+.tutorial-arena { min-height: 420px; }
+.tutorial-arena canvas { min-height: 420px; }
+@media (max-width: 680px) {
+  .tutorial-arena, .tutorial-arena canvas { height: 440px; min-height: 440px; }
+  .power-tutorial { padding: 14px 12px; }
+  .tutorial-icon { width: 48px; height: 48px; font-size: 27px; }
+  .tutorial-stats strong, .tutorial-stats kbd { font-size: 12px; }
+}
