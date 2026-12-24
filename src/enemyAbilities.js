@@ -21,7 +21,7 @@ export const WAVE_ATTACKS = {
   },
   fireball: {
     label: 'bola de fuego', words: ['llama', 'brasa', 'fuego', 'calor', 'chispa', 'ceniza'],
-    prepareAfter: 1, calmPrepareAfter: 2.5, duration: 7, calmDuration: 10, arc: 36,
+    prepareAfter: 1, calmPrepareAfter: 2.5, duration: 8.5, calmDuration: 11, arc: 36,
     launchMessage: '¡Bola de fuego! Escribe su palabra',
     impactMessage: '¡El fuego llegó al castillo!',
   },
@@ -39,6 +39,6 @@ export function enemySpeedMultiplier(enemy) {
   const ability = ABILITIES[enemy.kind]
   if (!enemy.ability) return 1
   if (enemy.ability === 'bat') return 1.15 + .45 * Math.max(0, Math.sin(enemy.age * 3))
-  if (enemy.ability === 'dragon') return Math.floor(enemy.age / ability.speedInterval) % 2 ? .8 : 1.45
+  if (enemy.ability === 'dragon') return Math.floor(enemy.age / ability.speedInterval) % 2 ? .8 : 1.3
   return ability?.speed ?? 1
 }

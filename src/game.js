@@ -114,9 +114,9 @@ export const BOSSES = {
     ],
     themes: ['Naturaleza', 'Animales', 'Aventuras', 'Ciencia', 'Espacio', 'Fantasía', 'Magia'],
     wordsPerCombo: 4,
-    speed: 5.5,
+    speed: 5,
     calmSpeed: 3,
-    speedIncrease: .65,
+    speedIncrease: .5,
     breachX: 315,
     attack: {
       kind: 'fireball',
@@ -128,25 +128,25 @@ export const BOSSES = {
       offsetY: -132,
       arc: 36,
       words: ['llama', 'brasa', 'ceniza', 'chispa', 'calor', 'ardor', 'fuego', 'volcán', 'cráter', 'rescate', 'escudo', 'antorcha', 'fogata', 'flama', 'candil', 'viento', 'relámpago', 'truenos', 'aurora', 'destello'],
-      firstDelay: 5,
+      firstDelay: 6,
       calmFirstDelay: 8,
-      cooldown: 7,
+      cooldown: 8.5,
       calmCooldown: 11,
-      flightTime: 6,
-      calmFlightTime: 10,
+      flightTime: 7.5,
+      calmFlightTime: 11,
     },
     defeatedMessage: '¡Dragón derrotado!',
     hitMessage: '¡Runa destruida!',
   },
 }
 
-// Maximum simultaneous enemies and seconds between arrivals in adventure mode.
+// Maximum simultaneous enemies, arrival interval and movement speed in adventure mode.
 const WAVE_RULES = [
-  { max: 2, interval: 4 },
-  { max: 2, interval: 3.7 },
-  { max: 4, interval: 2.7 },
-  { max: 5, interval: 2.25 },
-  { max: 6, interval: 1.9 },
+  { max: 2, interval: 4, speed: 32 },
+  { max: 2, interval: 3.7, speed: 37 },
+  { max: 4, interval: 2.7, speed: 42 },
+  { max: 5, interval: 2.25, speed: 47 },
+  { max: 5, interval: 2.35, speed: 48 },
 ]
 
 export function createGame(mode = 'normal', variant = 'classic') {
@@ -828,7 +828,7 @@ function advanceEnemies(game, dt) {
 
   for (const enemy of game.enemies) {
     enemy.age += dt
-    enemy.x -= (calm ? 22 : 27 + game.level * 5) * dt * enemySpeedMultiplier(enemy)
+    enemy.x -= (calm ? 22 : wave.speed) * dt * enemySpeedMultiplier(enemy)
     changed = advanceEnemyAbility(game, enemy) || changed
   }
   const escaped = game.enemies.filter(enemy => enemy.x < 160)
