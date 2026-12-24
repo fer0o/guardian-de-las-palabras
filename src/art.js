@@ -1,5 +1,9 @@
 import { WIDTH, HEIGHT, BOSSES, DAMAGE_FLASH_DURATION, LOSS_ANIMATION_DURATION } from './game.js'
 import { MANA_MAX } from './mana.js'
+import { getScene } from './scenes/index.js'
+import { rect, polygon } from './scenes/shared.js'
+import { enemyType, FROZEN_ENEMY_COLORS } from './enemies.js'
+import { ABILITIES } from './enemyAbilities.js'
 import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
 
 export const FREEZE_SLOT = { x: 250, y: 377, width: 150, height: 38 }
@@ -43,21 +47,6 @@ const restingWizardPixels = [
   '.hhh...hhh.gggff',
 ]
 
-const monsters = [
-  {
-    pixels: ['....aaaa....','..aaaaaaaa..','.aaaaaaaaaa.','.aabaaaaba..','aaacaaaacaaa','aaaaaaaaaaaa','aaddaaaaddaa','.aaaaaaaaaa.','..aa....aa..'],
-    colors: { a: '#84bb85', b: '#eff6d5', c: '#293e36', d: '#598c66' },
-  },
-  {
-    pixels: ['...a....a...', '..aaa..aaa..', '.aaaaaaaaaa.', 'aaaaaaaaaaaa', 'aabbaaabbaa.', 'aabcaaabca..', '.aaaaaaaaaa.', '..addddddaa.', '...aa..aa...'],
-    colors: { a: '#c5a1db', b: '#fff0d4', c: '#443452', d: '#9a75b7' },
-  },
-  {
-    pixels: ['.....aa.....', '....abaa....', '...aaaaaa...', '..aaaaaaaa..', '.aacaacaaaa.', 'aaadaadaaaaa','aaaaaaaaaaaa','.aaabbbbaaa.','...aa..aa...'],
-    colors: { a: '#e7b36f', b: '#f8d9a4', c: '#fcf3dc', d: '#5d3c38' },
-  },
-]
-
 function sprite(ctx, pixels, colors, x, y, scale) {
   pixels.forEach((row, j) => {
     Array.from(row).forEach((pixel, i) => {
@@ -66,91 +55,6 @@ function sprite(ctx, pixels, colors, x, y, scale) {
       ctx.fillRect(Math.round(x + i * scale), Math.round(y + j * scale), scale, scale)
     })
   })
-}
-
-function rect(ctx, color, x, y, w, h) {
-  ctx.fillStyle = color
-  ctx.fillRect(Math.round(x), Math.round(y), w, h)
-}
-
-function polygon(ctx, color, points) {
-  ctx.fillStyle = color
-  ctx.beginPath()
-  points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
-  ctx.closePath()
-  ctx.fill()
-}
-
-function pine(ctx, x, y, s, color) {
-  rect(ctx, '#343848', x - s * .09, y - s * .32, s * .18, s * .37)
-  for (let i = 0; i < 3; i++) {
-    const h = s * .58
-    const base = y - i * s * .24
-    polygon(ctx, color, [[x, base - h], [x + s * (.34 - i * .05), base], [x - s * (.34 - i * .05), base]])
-  }
-}
-
-function backdrop(ctx) {
-  const sky = ctx.createLinearGradient(0, 0, 0, 250)
-  sky.addColorStop(0, '#292c48')
-  sky.addColorStop(1, '#a08aa2')
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
-  for (let i = 0; i < 32; i++) {
-    const x = (i * 137 + 48) % WIDTH
-    const y = (i * 53 + 19) % 160
-    rect(ctx, i % 4 ? '#bdb3c6' : '#f5e4bb', x, y, i % 4 ? 2 : 3, i % 4 ? 2 : 3)
-  }
-  ctx.fillStyle = '#f2d9aa'
-  ctx.beginPath()
-  ctx.arc(735, 73, 35, 0, Math.PI * 2)
-  ctx.fill()
-  rect(ctx, '#ead1aa', 712, 51, 7, 5)
-  rect(ctx, '#ead1aa', 742, 78, 9, 6)
-  polygon(ctx, '#666579', [[0, 216], [120, 136], [220, 194], [360, 100], [515, 205], [650, 131], [790, 205], [900, 145], [960, 184], [960, 300], [0, 300]])
-  polygon(ctx, '#4c5965', [[0,220],[135,174],[240,222],[380,155],[490,225],[640,178],[780,214],[900,170],[960,217],[960,300],[0,300]])
-  for (let i = 0; i < 28; i++) pine(ctx, i * 37 + 10, 248 + (i % 3) * 7, 70 + (i * 19) % 53, i % 2 ? '#364f51' : '#415b58')
-  rect(ctx, '#536b55', 0, 249, WIDTH, 171)
-  rect(ctx, '#77906a', 0, 250, WIDTH, 9)
-  polygon(ctx, '#a28e78', [[198, 274], [960, 277], [960, 400], [0, 400], [0, 361], [155, 312]])
-  rect(ctx, '#8f7c69', 0, 397, WIDTH, 8)
-  rect(ctx, '#3d5849', 0, 405, WIDTH, 15)
-  for (let i = 0; i < 90; i++) {
-    const x = (i * 71 + 31) % WIDTH
-    const y = 278 + (i * 33) % 119
-    rect(ctx, i % 2 ? '#b09a80' : '#8e7e70', x, y, 4 + (i % 4) * 3, 2)
-  }
-  for (let i = 0; i < 35; i++) {
-    const x = (i * 79 + 20) % WIDTH
-    const y = i % 2 ? 264 + i % 8 : 410
-    rect(ctx, '#adc18a', x, y, 3, 5)
-    rect(ctx, '#adc18a', x + 3, y + 2, 5, 3)
-  }
-
-  // The castle gate is the point the guardian protects.
-  rect(ctx, '#413b50', 0, 153, 151, 221)
-  rect(ctx, '#777184', 0, 158, 142, 216)
-  rect(ctx, '#a39aac', 0, 159, 135, 9)
-  for (let i = 0; i < 5; i++) {
-    rect(ctx, '#777184', i * 32, 137, 19, 22)
-    rect(ctx, '#b6a6b5', i * 32, 137, 19, 5)
-  }
-  for (let row = 0; row < 9; row++) {
-    for (let col = 0; col < 5; col++) {
-      const x = col * 31 - (row % 2) * 15
-      const y = 173 + row * 22
-      rect(ctx, '#676174', x, y, 25, 2)
-    }
-  }
-  rect(ctx, '#4b4354', 43, 244, 66, 130)
-  rect(ctx, '#4b4354', 51, 229, 50, 24)
-  rect(ctx, '#a39aac', 37, 244, 6, 130)
-  rect(ctx, '#a39aac', 109, 244, 6, 130)
-  rect(ctx, '#cfb58e', 58, 186, 20, 30)
-  rect(ctx, '#514756', 61, 189, 6, 24)
-  rect(ctx, '#514756', 70, 189, 5, 24)
-  rect(ctx, '#e4af71', 119, 228, 8, 21)
-  rect(ctx, '#f9d99c', 117, 224, 12, 9)
 }
 
 // Pixel-sized stone slabs share a dark outline and a lighter upper edge.
@@ -275,6 +179,23 @@ function drawFireball(ctx, projectile, time, frozen) {
   drawProjectileWord(ctx, projectile, x, y)
 }
 
+function drawSnowball(ctx, projectile) {
+  const x = Math.round(projectile.x)
+  const y = Math.round(projectile.y)
+  ctx.save()
+  for (let i = 1; i <= 4; i++) {
+    ctx.globalAlpha = .7 - i * .12
+    rect(ctx, '#d9efff', x + i * 13, y + i * 2, 8, 3)
+  }
+  ctx.globalAlpha = 1
+  polygon(ctx, '#7299bf', [[x - 21, y - 9], [x - 10, y - 20], [x + 10, y - 20], [x + 20, y - 9], [x + 20, y + 9], [x + 10, y + 20], [x - 10, y + 20], [x - 21, y + 9]])
+  rect(ctx, '#d6edf9', x - 15, y - 12, 30, 24)
+  rect(ctx, '#f2faff', x - 9, y - 16, 18, 8)
+  rect(ctx, '#a9cce8', x - 8, y + 9, 18, 5)
+  ctx.restore()
+  drawProjectileWord(ctx, projectile, x, y)
+}
+
 function drawProjectileWord(ctx, projectile, x, y) {
   ctx.save()
   ctx.font = 'bold 25px monospace'
@@ -285,7 +206,7 @@ function drawProjectileWord(ctx, projectile, x, y) {
   const left = x - width / 2
   const labelY = y + 32
   const urgent = projectile.remaining <= 3 || projectile.wordErrors >= 3
-  const accent = projectile.waiting ? '#818aa9' : urgent ? '#f19184' : projectile.kind === 'fireball' ? '#ffad76' : '#f7d297'
+  const accent = projectile.waiting ? '#818aa9' : urgent ? '#f19184' : projectile.kind === 'fireball' ? '#ffad76' : projectile.kind === 'snowball' ? '#a9e3ff' : '#f7d297'
   rect(ctx, accent, x - boxWidth / 2, labelY, boxWidth, 40)
   rect(ctx, '#252c3f', x - boxWidth / 2 + 2, labelY + 2, boxWidth - 4, 36)
   const typed = projectile.word.slice(0, projectile.typed)
@@ -768,25 +689,22 @@ function drawLossScene(ctx, game) {
   ctx.restore()
 }
 
-let landscape
+const landscapes = new Map()
 export function draw(ctx, game, time) {
+  const scene = getScene(game.level)
+  let landscape = landscapes.get(scene)
   if (!landscape) {
     landscape = document.createElement('canvas')
     landscape.width = WIDTH
     landscape.height = HEIGHT
-    backdrop(landscape.getContext('2d'))
+    scene.drawBackground(landscape.getContext('2d'))
+    landscapes.set(scene, landscape)
   }
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(landscape, 0, 0)
+  scene.drawAmbient(ctx, time)
   const frozen = game.freezeRemaining > 0
   drawFrost(ctx, game, time)
-  ctx.globalAlpha = .7
-  for (let i = 0; i < 13; i++) {
-    const x = (i * 91 + 200 + Math.sin(time + i) * 15) % WIDTH
-    const y = 175 + (i * 37) % 210 + Math.cos(time * 1.3 + i) * 8
-    rect(ctx, '#f9e3a1', x, y, 3, 3)
-  }
-  ctx.globalAlpha = 1
   const bob = Math.round(Math.sin(time * 3) * 1.5)
   ctx.fillStyle = '#615d58'
   ctx.beginPath()
@@ -823,14 +741,35 @@ export function draw(ctx, game, time) {
 
   for (const enemy of game.enemies.slice().sort((a, b) => a.y - b.y)) {
     const x = Math.round(enemy.x)
-    const y = enemy.y + Math.round(Math.sin(time * 7 + enemy.phase) * 3)
-    const monster = monsters[enemy.kind]
+    const monster = enemyType(enemy.kind, game.level)
+    const y = enemy.y + Math.round(Math.sin(time * 7 + enemy.phase) * monster.bob)
+    const pixels = monster.frames[Math.floor(time * monster.animationRate + enemy.phase) % monster.frames.length]
+    const scale = enemy.small ? 3 : 4
+    const spriteWidth = Math.max(...pixels.map(row => row.length)) * scale
+    const spriteHeight = pixels.length * scale
     const active = game.target === enemy.id
     ctx.fillStyle = '#6d6157'
     ctx.beginPath()
     ctx.ellipse(x, enemy.y + 14, 25, 5, 0, 0, Math.PI * 2)
     ctx.fill()
-    sprite(ctx, monster.pixels, frozen ? { a: '#85bde7', b: '#e2f4ff', c: '#3d628b', d: '#508fbc' } : monster.colors, x - 24, y - 29, 4)
+    sprite(ctx, pixels, frozen ? FROZEN_ENEMY_COLORS : monster.colors, x - spriteWidth / 2, y + 8 - spriteHeight, scale)
+    if (enemy.warning) {
+      ctx.save()
+      ctx.strokeStyle = '#f6d695'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(x, y - 14, 25 + Math.sin(time * 8) * 4, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    if (enemy.ability && !enemy.abilityUsed && ABILITIES[enemy.kind]) {
+      const label = enemy.warning ? '¡SALTO!' : ABILITIES[enemy.kind].label
+      ctx.font = 'bold 10px monospace'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = '#ffe4ad'
+      ctx.fillText(label, x, y - 74)
+    }
 
     ctx.font = 'bold 20px monospace'
     const textWidth = ctx.measureText(enemy.word).width
@@ -848,6 +787,8 @@ export function draw(ctx, game, time) {
       rect(ctx, '#f4ce83', cursor, y - 40, 12, 2)
     }
   }
+  if (game.waveProjectile?.kind === 'snowball') drawSnowball(ctx, game.waveProjectile)
+  else if (game.waveProjectile) drawFireball(ctx, game.waveProjectile, time, frozen)
   for (const p of game.particles) {
     ctx.globalAlpha = Math.min(1, p.life * 2)
     rect(ctx, p.color, p.x, p.y, 5, 5)

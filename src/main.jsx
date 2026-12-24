@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { WIDTH, HEIGHT, WORDS_PER_LEVEL, LEVELS, BOSSES, createGame, startGame, advance, typeLetter, releaseTarget, castFreeze, castShield, castHeal, castStorm, snapshot } from './game'
+import { getScene } from './scenes/index'
 import { draw, FREEZE_SLOT, SHIELD_SLOT, HEAL_SLOT, STORM_SLOT } from './art'
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes'
 import { MANA_MAX } from './mana'
 import { loadProgress, saveCompletion, completedLevel, unlockedLevel } from './progress'
 import { loadLeaderboard, leaderboardFor, leaderboardCategories, saveScore, MAX_PLAYER_NAME, playerName } from './leaderboard'
-import { createGameAudio, loadSoundPreference, saveSoundPreference } from './audio'
+import { createGameAudio, loadSoundPreference, saveSoundPreference, loadMusicPreference, saveMusicPreference } from './audio'
 import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers'
 import './style.css'
 
@@ -22,6 +23,7 @@ function Icon({ name, size = 20 }) {
     restart: <><path d="M3 11a9 9 0 1 1 2 6M3 4v7h7" /></>,
     lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
     volume: <><path d="M3 9h4l5-4v14l-5-4H3Z" /><path d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /></>,
+    music: <><path d="M9 18V5l12-2v13" /><ellipse cx="6" cy="18" rx="3" ry="3" /><ellipse cx="18" cy="16" rx="3" ry="3" /></>,
     mute: <><path d="M3 9h4l5-4v14l-5-4H3Z" /><path d="m16 9 6 6m0-6-6 6" /></>,
     shield: <><path d="M12 2 3.5 6v6.3c0 5 5.5 8.4 8.5 9.7 3-1.3 8.5-4.7 8.5-9.7V6Z" /><path d="m8 12 3 3 5-6" /></>,
   }
@@ -83,7 +85,8 @@ function LevelSelector({ selected, unlocked, completed, onSelect }) {
           const done = level <= completed
           return (
             <button key={level} disabled={locked} aria-pressed={selected === level}
-              aria-label={`Nivel ${level}, ${locked ? 'bloqueado' : done ? 'completado' : 'disponible'}`}
+              title={getScene(level).name}
+              aria-label={`Nivel ${level}, ${getScene(level).name}, ${locked ? 'bloqueado' : done ? 'completado' : 'disponible'}`}
               className={`level-option${selected === level ? ' selected' : ''}${done ? ' completed' : ''}`}
               onClick={() => onSelect(level)}>
               <strong>{level}</strong>
@@ -205,14 +208,16 @@ function App() {
   const [mode, setMode] = useState('normal')
   const [variant, setVariant] = useState('classic')
   const [soundEnabled, setSoundEnabled] = useState(loadSoundPreference)
+  const [musicEnabled, setMusicEnabled] = useState(loadMusicPreference)
   const audio = useRef(null)
-  if (!audio.current) audio.current = createGameAudio(soundEnabled)
+  if (!audio.current) audio.current = createGameAudio(soundEnabled, musicEnabled)
   const [records, setRecords] = useState(loadLeaderboard)
   const [progress, setProgress] = useState(loadProgress)
   const progressRef = useRef(progress)
   const [selectedLevel, setSelectedLevel] = useState(() => unlockedLevel(progress, 'classic', 'normal'))
   const sync = () => {
     const current = game.current
+    audio.current.updateMusic(current)
     audio.current.playBatch(current.soundEvents.splice(0))
     if (current.completedLevel > completedLevel(progressRef.current, current.variant, current.mode)) {
       const saved = saveCompletion(progressRef.current, current.variant, current.mode, current.completedLevel)
@@ -232,6 +237,7 @@ function App() {
       last = now
       if (advance(game.current, dt)) sync()
       draw(ctx, game.current, now / 1000)
+      audio.current.updateMusic(game.current)
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -304,6 +310,16 @@ function App() {
     audio.current.setEnabled(enabled)
     saveSoundPreference(enabled)
     setSoundEnabled(enabled)
+    audio.current.updateMusic(game.current)
+    if (game.current.status === 'playing') focusKeyboard()
+  }
+
+  function toggleMusic() {
+    const enabled = !musicEnabled
+    audio.current.setMusicEnabled(enabled)
+    saveMusicPreference(enabled)
+    setMusicEnabled(enabled)
+    audio.current.updateMusic(game.current)
     if (game.current.status === 'playing') focusKeyboard()
   }
 
@@ -335,8 +351,10 @@ function App() {
   const playing = view.status === 'playing'
   const losing = view.status === 'lost' && view.lossAnimationRemaining > 0
   const bossConfig = view.boss ? BOSSES[view.boss.level] : null
-  const preparedProjectile = view.boss?.projectile?.waiting
-  const incomingProjectile = preparedProjectile ? null : view.boss?.projectile
+  const projectile = view.boss?.projectile || view.waveProjectile
+  const preparedProjectile = projectile?.waiting
+  const incomingProjectile = preparedProjectile ? null : projectile
+  const projectileName = incomingProjectile?.kind === 'fireball' ? 'bola de fuego' : incomingProjectile?.kind === 'snowball' ? 'bola de nieve' : 'roca'
   const wordErrors = view.target?.wordErrors ?? 0
   return (
     <main className="app">
@@ -348,12 +366,16 @@ function App() {
             <Icon name={soundEnabled ? 'volume' : 'mute'} size={19} />
             <span>Sonido</span>
           </button>
+          <button className="sound-button" onClick={toggleMusic} aria-pressed={musicEnabled} aria-label={musicEnabled ? 'Silenciar música' : 'Activar música'} title={musicEnabled ? 'Silenciar música' : 'Activar música'}>
+            <Icon name={musicEnabled ? 'music' : 'mute'} size={19} />
+            <span>Música</span>
+          </button>
         </div>
       </header>
 
       <section className="intro">
         <div>
-          <div className="eyebrow">EL BOSQUE ENCANTADO</div>
+          <div className="eyebrow">{getScene(view.level).name.toUpperCase()}</div>
           <h1>Tu teclado es tu magia<span>.</span></h1>
           <p>Escribe palabras, lanza hechizos y protege el castillo.</p>
         </div>
@@ -465,11 +487,11 @@ function App() {
           {playing && view.message && <div className="toast" role="status">{view.message}</div>}
         </div>
         <div className={incomingProjectile ? `typing-area projectile-warning ${incomingProjectile.kind}` : "typing-area"}>
-          <div className="keyboard-label"><span className="keyboard-icon"><Icon name="keyboard" size={23} /></span><div><strong>{incomingProjectile ? (incomingProjectile.kind === 'fireball' ? '¡Apaga la bola de fuego!' : '¡Destruye la roca!') : preparedProjectile ? 'Termina tu palabra' : view.boss ? 'Carga tu hechizo' : view.target ? 'Sigue escribiendo' : 'Escribe una palabra'}</strong><small>{incomingProjectile ? `Quedan ${Math.ceil(incomingProjectile.remaining)} segundos` : preparedProjectile ? 'Después destruirás el proyectil' : view.boss ? `${bossConfig.wordsPerCombo} palabras por hechizo` : 'Usa tu teclado para lanzar hechizos'}</small></div></div>
+          <div className="keyboard-label"><span className="keyboard-icon"><Icon name="keyboard" size={23} /></span><div><strong>{incomingProjectile ? `¡Destruye la ${projectileName}!` : preparedProjectile ? 'Termina tu palabra' : view.boss ? 'Carga tu hechizo' : view.target ? 'Sigue escribiendo' : 'Escribe una palabra'}</strong><small>{incomingProjectile ? `Quedan ${Math.ceil(incomingProjectile.remaining)} segundos` : preparedProjectile ? 'Después destruirás el proyectil' : view.boss ? `${bossConfig.wordsPerCombo} palabras por hechizo` : 'Usa tu teclado para lanzar hechizos'}</small></div></div>
           <div className="input-wrap">
             <input ref={keyboard} onChange={e => handleText(e.currentTarget)} onCompositionStart={() => { composing.current = true }} onCompositionEnd={e => { composing.current = false; handleText(e.currentTarget) }} onKeyDown={e => {
               if (e.key === 'Backspace') { e.preventDefault(); releaseTarget(game.current); sync() }
-            }} disabled={!playing} aria-label={incomingProjectile ? `Escribe la palabra de la ${bossConfig.attack.label}` : bossConfig ? `Escribe la palabra de ${bossConfig.name}` : "Escribe la palabra de una criatura"} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={playing ? 'Escribe aquí…' : 'Esperando aventura…'} />
+            }} disabled={!playing} aria-label={incomingProjectile ? `Escribe la palabra de la ${projectileName}` : bossConfig ? `Escribe la palabra de ${bossConfig.name}` : "Escribe la palabra de una criatura"} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={playing ? 'Escribe aquí…' : 'Esperando aventura…'} />
             {playing && incomingProjectile && <span className={incomingProjectile.remaining <= 3 ? "projectile-countdown urgent" : "projectile-countdown"} aria-label="Tiempo de vuelo">{Math.ceil(incomingProjectile.remaining)}s</span>}
             {playing && view.target && <span className="typing-progress" aria-hidden="true"><span>{view.target.word.slice(0, view.target.typed)}</span>{view.target.word.slice(view.target.typed)}</span>}
           </div>

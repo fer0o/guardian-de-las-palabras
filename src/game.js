@@ -1,3 +1,5 @@
+import { enemyKindsForLevel } from './enemies.js'
+import { ABILITIES, WAVE_ATTACKS, abilityFor, enemySpeedMultiplier } from './enemyAbilities.js'
 import { GAME_MODES, MAX_WORD_ERRORS, hasWordPenalty } from './gameModes.js'
 import { MANA_MAX, unlockMana, rechargeMana } from './mana.js'
 import { FREEZE, canFreeze, SHIELD, canShield, HEAL, canHeal, STORM, canStorm } from './powers.js'
@@ -152,7 +154,7 @@ export function createGame(mode = 'normal', variant = 'classic') {
     status: 'ready', mode, variant, level: 1, startLevel: 1, completedLevel: 0, score: 0, lives: 3, maxLives: GAME_MODES[variant].maxLives, solved: 0, mana: null, freezeRemaining: 0, shieldActive: false, shieldFlash: 0, shieldCooldownRemaining: 0, healFlash: 0, healCooldownRemaining: 0,
     stormFlash: 0, stormStrikes: [], stormCooldownRemaining: 0, stormSlowRemaining: 0,
     totalSolved: 0, correct: 0, errors: 0, combo: 0, bestCombo: 0, soundEvents: [],
-    enemies: [], boss: null, seenWords: new Set(), particles: [], target: null, spawnTimer: 0, nextId: 1,
+    enemies: [], boss: null, waveProjectile: null, seenWords: new Set(), particles: [], target: null, spawnTimer: 0, nextId: 1,
     flash: 0, damageFlash: 0, damageCount: 0, lastLostHeart: null, lastDamage: 0, lossAnimationRemaining: 0, message: '', messageTimer: 0, elapsed: 0,
   }
 }
@@ -168,18 +170,39 @@ export function startGame(mode, variant = 'classic', level = 1) {
   return game
 }
 
-function spawn(game) {
-  // The closest enemy with the matching first letter is selected while typing.
-  // Prefer distinct initials so the player can choose any visible creature.
-  const available = LEVELS[game.level - 1].filter(word => !game.enemies.some(enemy => enemy.word === word))
+function reservedWords(game) {
+  return game.enemies.reduce((total, enemy) => total + enemy.remainingWords, 0)
+}
+
+function chooseWord(game, short = false) {
+  const dictionary = short ? LEVELS[1].filter(word => word.length <= 5) : LEVELS[game.level - 1]
+  const occupied = game.enemies.map(enemy => enemy.word)
+  if (game.waveProjectile) occupied.push(game.waveProjectile.word)
+  const available = dictionary.filter(word => !occupied.includes(word))
   const unused = available.filter(word => !game.seenWords.has(word))
   const pool = unused.length ? unused : available
-  const distinctInitials = pool.filter(word => !game.enemies.some(enemy => enemy.word[0] === word[0]))
-  const candidates = distinctInitials.length ? distinctInitials : pool
-  const word = candidates[Math.floor(Math.random() * candidates.length)]
+  const distinct = pool.filter(word => !occupied.some(other => other[0] === word[0]))
+  const candidates = distinct.length ? distinct : pool
+  return candidates[Math.floor(Math.random() * candidates.length)]
+}
+
+function makeEnemy(game, { kind, word, x, lane, ability = null, remainingWords = 1, small = false }) {
+  game.seenWords.add(word)
+  return {
+    id: game.nextId++, word, typed: 0, wordErrors: 0, x, y: 220 + lane * 76,
+    lane, kind, phase: Math.random() * Math.PI * 2, ability, remainingWords, small,
+    age: 0, abilityUsed: false, warning: false,
+  }
+}
+
+function spawn(game) {
+  const kinds = enemyKindsForLevel(game.level)
+  const kind = kinds[Math.floor(Math.random() * kinds.length)]
+  const availableWords = WORDS_PER_LEVEL - game.solved - reservedWords(game)
+  const ability = abilityFor(kind, game, availableWords)
+  const word = chooseWord(game, ability?.shortWords)
   if (!word) return false
 
-  // Allow more than one creature per lane with clear space around its word.
   const x = WIDTH - Math.max(85, word.length * 6 + 20)
   const lanes = [0, 1, 2].filter(lane => !game.enemies.some(enemy =>
     enemy.lane === lane && x - enemy.x < (word.length + enemy.word.length) * 6 + 36
@@ -187,13 +210,57 @@ function spawn(game) {
   if (!lanes.length) return false
 
   const lane = lanes[Math.floor(Math.random() * lanes.length)]
-  if (!unused.length) game.seenWords.clear()
-  game.seenWords.add(word)
-  game.enemies.push({
-    id: game.nextId++, word, typed: 0, wordErrors: 0, x, y: 220 + lane * 76,
-    lane, kind: Math.floor(Math.random() * 3), phase: Math.random() * Math.PI * 2,
-  })
+  game.enemies.push(makeEnemy(game, {
+    kind, word, x, lane, ability: ability?.kind ?? null, remainingWords: ability?.words ?? 1,
+  }))
   return true
+}
+
+function replaceEnemyWord(game, enemy) {
+  const word = chooseWord(game, enemy.small)
+  if (!word) return false
+  game.seenWords.add(word)
+  enemy.word = word
+  enemy.typed = 0
+  enemy.wordErrors = 0
+  enemy.remainingWords--
+  enemy.abilityUsed = true
+  const retreat = Math.min(WIDTH - Math.max(85, word.length * 6 + 20), Math.max(390, enemy.x + 65))
+  if (!game.enemies.some(other => other !== enemy && other.lane === enemy.lane &&
+      Math.abs(other.x - retreat) < (other.word.length + word.length) * 6 + 36)) enemy.x = retreat
+  return true
+}
+
+function completeEnemyWord(game, enemy) {
+  game.solved++
+  game.target = null
+  burst(game, enemy)
+  game.flash = .25
+  game.soundEvents.push('word')
+
+  if (enemy.ability === 'mana' && game.mana !== null) {
+    game.mana = Math.min(MANA_MAX, game.mana + ABILITIES.fairy.manaBonus)
+    notify(game, '¡Hada derrotada! +15 de maná')
+  } else if (enemy.ability === 'split' && !enemy.small) {
+    game.enemies = game.enemies.filter(item => item !== enemy)
+    const x = Math.min(WIDTH - 85, Math.max(400, enemy.x + 120))
+    const first = makeEnemy(game, { kind: 'slime', word: chooseWord(game, true), x, lane: enemy.lane, small: true, remainingWords: game.mode === 'calm' ? 2 : 1 })
+    game.enemies.push(first)
+    if (game.mode !== 'calm') {
+      const lane = [0, 1, 2].find(lane => !game.enemies.some(item => item.lane === lane))
+      game.enemies.push(makeEnemy(game, { kind: 'slime', word: chooseWord(game, true), x, lane, small: true }))
+    }
+    notify(game, '¡El slime se ha dividido!')
+    return
+  } else if (enemy.remainingWords > 1) {
+    replaceEnemyWord(game, enemy)
+    notify(game, enemy.ability === 'armor' ? '¡Armadura rota! Una palabra más' : enemy.ability === 'rebuild' ? '¡Esqueleto reconstruido!' : '¡Queda un slime pequeño!')
+    return
+  } else {
+    notify(game, game.combo > 1 ? `¡Racha x${game.combo}!` : '¡Buen hechizo!')
+  }
+
+  game.enemies = game.enemies.filter(item => item !== enemy)
 }
 
 function burst(game, enemy) {
@@ -271,7 +338,14 @@ export function castStorm(game) {
       if (game.target === enemy.id) game.target = null
     }
     game.enemies = game.enemies.filter(enemy => !targets.includes(enemy))
-    notify(game, `¡Tormenta! ${targets.length} ${targets.length === 1 ? 'criatura eliminada' : 'criaturas eliminadas'}`)
+    const destroyedProjectile = Boolean(game.waveProjectile)
+    if (game.waveProjectile) {
+      game.stormStrikes.push({ x: game.waveProjectile.x, y: game.waveProjectile.y })
+      burst(game, game.waveProjectile)
+      game.waveProjectile = null
+    }
+    notify(game, destroyedProjectile ? '¡Tormenta! Proyectil destruido' :
+      `¡Tormenta! ${targets.length} ${targets.length === 1 ? 'criatura eliminada' : 'criaturas eliminadas'}`)
   }
   return true
 }
@@ -358,6 +432,7 @@ function nextLevel(game) {
   game.soundEvents.push('levelUp')
   game.solved = 0
   game.enemies = []
+  game.waveProjectile = null
   game.boss = null
   game.target = null
   game.seenWords.clear()
@@ -424,6 +499,7 @@ function currentTypingTarget(game) {
   const boss = game.boss
   if (boss?.projectile && !boss.projectile.waiting) return boss.projectile
   if (boss?.word) return boss
+  if (game.waveProjectile && !game.waveProjectile.waiting) return game.waveProjectile
   return game.enemies.find(enemy => enemy.id === game.target)
 }
 
@@ -455,30 +531,31 @@ export function typeLetter(game, letter) {
     game.totalSolved++
     const previousMana = game.mana
     rechargeMana(game)
-    const manaFilled = previousMana !== null && previousMana < MANA_MAX && game.mana === MANA_MAX
-    if (game.boss?.projectile === enemy) {
+    if (game.boss?.projectile === enemy || game.waveProjectile === enemy) {
       game.soundEvents.push('projectileDestroyed')
       burst(game, enemy)
       game.score += 25
       game.flash = .25
-      resolveProjectile(game)
-      notify(game, BOSSES[game.boss.level].attack.destroyedMessage)
+      if (game.boss) {
+        resolveProjectile(game)
+        notify(game, BOSSES[game.boss.level].attack.destroyedMessage)
+      } else {
+        game.waveProjectile = null
+        notify(game, '¡Proyectil destruido! Continúa el hechizo')
+      }
     } else if (game.boss) {
       completeBossWord(game)
     } else {
-      game.soundEvents.push('word')
-      game.solved++
-      game.enemies = game.enemies.filter(item => item !== enemy)
-      game.target = null
-      burst(game, enemy)
-      game.flash = .25
-      notify(game, game.combo > 1 ? `¡Racha x${game.combo}!` : '¡Buen hechizo!')
+      completeEnemyWord(game, enemy)
       if (game.solved === WORDS_PER_LEVEL) {
+        game.waveProjectile = null
         if (BOSSES[game.level]) startBoss(game)
         else nextLevel(game)
+      } else if (game.waveProjectile?.waiting) {
+        startWaveProjectile(game)
       }
     }
-    if (manaFilled) game.soundEvents.push('manaFull')
+    if (previousMana !== null && previousMana < MANA_MAX && game.mana === MANA_MAX) game.soundEvents.push('manaFull')
   } else {
     game.soundEvents.push('correct')
   }
@@ -488,7 +565,7 @@ export function typeLetter(game, letter) {
 export function releaseTarget(game) {
   const enemy = currentTypingTarget(game)
   if (enemy) enemy.typed = 0
-  game.target = null
+  if (!game.waveProjectile?.waiting) game.target = null
 }
 
 function prepareProjectile(game) {
@@ -536,19 +613,23 @@ function advanceProjectile(game, dt) {
     projectile.startY = projectile.y = boss.y + config.offsetY
     return false
   }
-  const previousSecond = Math.ceil(projectile.remaining)
-  projectile.remaining = Math.max(0, projectile.remaining - dt)
-  const progress = 1 - projectile.remaining / projectile.duration
-  projectile.x = projectile.startX + (178 - projectile.startX) * progress
-  projectile.y = projectile.startY + (325 - projectile.startY) * progress - Math.sin(progress * Math.PI) * config.arc
-
-  if (projectile.remaining > 0) return previousSecond !== Math.ceil(projectile.remaining)
+  const changed = advanceFlight(projectile, dt, config.arc)
+  if (projectile.remaining > 0) return changed
 
   burst(game, projectile)
   game.combo = 0
   resolveProjectile(game)
   takeImpact(game, config.impactMessage, '¡Sigue con tu hechizo!')
   return true
+}
+
+function advanceFlight(projectile, dt, arc) {
+  const previousSecond = Math.ceil(projectile.remaining)
+  projectile.remaining = Math.max(0, projectile.remaining - dt)
+  const progress = 1 - projectile.remaining / projectile.duration
+  projectile.x = projectile.startX + (178 - projectile.startX) * progress
+  projectile.y = projectile.startY + (325 - projectile.startY) * progress - Math.sin(progress * Math.PI) * arc
+  return previousSecond !== Math.ceil(projectile.remaining)
 }
 
 function advanceBoss(game, dt, movementDt) {
@@ -644,13 +725,101 @@ export function advance(game, dt) {
   return changed
 }
 
+function prepareWaveProjectile(game, enemy) {
+  const config = WAVE_ATTACKS[enemy.ability]
+  const occupied = game.enemies.map(item => item.word)
+  const available = config.words.filter(word => !occupied.includes(word))
+  const words = available.length ? available : config.words
+  const word = words[Math.floor(Math.random() * words.length)]
+  const duration = game.mode === 'calm' ? config.calmDuration : config.duration
+  const x = enemy.x - 28
+  const y = enemy.y - 20
+  game.waveProjectile = {
+    kind: enemy.ability, word, typed: 0, wordErrors: 0, duration, remaining: duration,
+    sourceId: enemy.id, waiting: Boolean(currentTypingTarget(game)?.typed),
+    startX: x, startY: y, x, y,
+  }
+  enemy.abilityUsed = true
+  if (game.waveProjectile.waiting) {
+    game.soundEvents.push('attackReady')
+    notify(game, '¡Ataque preparado! Termina tu palabra')
+  } else {
+    startWaveProjectile(game)
+  }
+}
+
+function startWaveProjectile(game) {
+  const projectile = game.waveProjectile
+  if (!projectile) return
+  // A prepared attack is already committed when the creature's word is solved.
+  projectile.waiting = false
+  game.soundEvents.push(projectile.kind === 'fireball' ? 'fireballThrow' : 'rockThrow')
+  notify(game, WAVE_ATTACKS[projectile.kind].launchMessage)
+}
+
+function advanceEnemyAbility(game, enemy) {
+  if (enemy.abilityUsed) return false
+  if (enemy.ability === 'teleport') {
+    const config = ABILITIES.ghost
+    const warningAfter = game.mode === 'calm' ? config.calmWarningAfter : config.warningAfter
+    if (!enemy.warning && enemy.age >= warningAfter && enemy.x > 360) {
+      enemy.warning = true
+      game.soundEvents.push('attackReady')
+      return true
+    }
+    if (enemy.warning && enemy.age >= warningAfter + config.warningDuration) {
+      const destination = Math.max(320, enemy.x - 80)
+      const clear = !game.enemies.some(other => other !== enemy && other.lane === enemy.lane &&
+        Math.abs(other.x - destination) < (other.word.length + enemy.word.length) * 6 + 36)
+      if (clear) enemy.x = destination
+      enemy.warning = false
+      enemy.abilityUsed = true
+      return true
+    }
+  }
+  const attack = WAVE_ATTACKS[enemy.ability]
+  if (attack && !game.waveProjectile &&
+      enemy.age >= (game.mode === 'calm' ? attack.calmPrepareAfter : attack.prepareAfter) && enemy.x > 390) {
+    prepareWaveProjectile(game, enemy)
+    return true
+  }
+  return false
+}
+
+function advanceWaveProjectile(game, dt) {
+  const projectile = game.waveProjectile
+  if (!projectile) return false
+  if (projectile.waiting) {
+    const source = game.enemies.find(enemy => enemy.id === projectile.sourceId)
+    if (!source) {
+      game.waveProjectile = null
+      return true
+    }
+    projectile.startX = projectile.x = source.x - 28
+    projectile.startY = projectile.y = source.y - 20
+    if (!game.enemies.some(enemy => enemy.id === game.target)) {
+      startWaveProjectile(game)
+      return true
+    }
+    return false
+  }
+
+  const changed = advanceFlight(projectile, dt, WAVE_ATTACKS[projectile.kind].arc)
+  if (projectile.remaining > 0) return changed
+  burst(game, projectile)
+  game.waveProjectile = null
+  game.combo = 0
+  takeImpact(game, WAVE_ATTACKS[projectile.kind].impactMessage, '¡Sigue practicando!')
+  return true
+}
+
 function advanceEnemies(game, dt) {
   let changed = false
   const calm = game.mode === 'calm'
   const wave = WAVE_RULES[game.level - 1]
   const maxEnemies = calm ? 1 : wave.max
   if (game.spawnTimer <= 0 && game.enemies.length < maxEnemies &&
-      game.solved + game.enemies.length < WORDS_PER_LEVEL) {
+      game.solved + reservedWords(game) < WORDS_PER_LEVEL) {
     if (spawn(game)) {
       game.spawnTimer = calm ? 2 : wave.interval
       changed = true
@@ -658,7 +827,9 @@ function advanceEnemies(game, dt) {
   }
 
   for (const enemy of game.enemies) {
-    enemy.x -= (calm ? 22 : 27 + game.level * 5) * dt
+    enemy.age += dt
+    enemy.x -= (calm ? 22 : 27 + game.level * 5) * dt * enemySpeedMultiplier(enemy)
+    changed = advanceEnemyAbility(game, enemy) || changed
   }
   const escaped = game.enemies.filter(enemy => enemy.x < 160)
   for (const enemy of escaped) {
@@ -669,6 +840,7 @@ function advanceEnemies(game, dt) {
     changed = true
     if (game.status === 'lost') break
   }
+  if (game.status === 'playing') changed = advanceWaveProjectile(game, dt) || changed
   return changed
 }
 
@@ -679,6 +851,7 @@ export function snapshot(game) {
     lives: game.lives, maxLives: game.maxLives, damageFlash: game.damageFlash, damageCount: game.damageCount, lastLostHeart: game.lastLostHeart, lastDamage: game.lastDamage, lossAnimationRemaining: game.lossAnimationRemaining, healCooldownRemaining: game.healCooldownRemaining, stormCooldownRemaining: game.stormCooldownRemaining, enemyCount: game.enemies.length, solved: game.solved, totalSolved: game.totalSolved,
     combo: game.combo, bestCombo: game.bestCombo, message: game.messageTimer ? game.message : '',
     correct: game.correct, errors: game.errors,
+    waveProjectile: game.waveProjectile && { ...game.waveProjectile },
     boss: game.boss && { ...game.boss, projectile: game.boss.projectile && { ...game.boss.projectile } },
     target: target && { ...target },
   }

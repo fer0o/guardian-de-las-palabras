@@ -353,3 +353,6 @@ footer span { color: var(--gold); }
   .ready-arena, .ready-arena canvas { height: 690px; min-height: 690px; }
   .menu-with-records { grid-template-columns: 1fr; gap: 12px; align-items: start; }
 }
+@media (max-width: 680px) {
+  .topbar-actions { gap: 6px; flex-shrink: 0; }
+}
